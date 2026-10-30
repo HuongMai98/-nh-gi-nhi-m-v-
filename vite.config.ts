@@ -7,6 +7,13 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  vite: {
+    // Prebundle form dependencies with React at startup, rather than replacing
+    // the dependency graph after a browser has already loaded the route.
+    optimizeDeps: {
+      include: ["@radix-ui/react-dialog", "@radix-ui/react-slot", "class-variance-authority"],
+    },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

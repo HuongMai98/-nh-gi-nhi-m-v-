@@ -4,12 +4,13 @@ import { Check, Download, MessageSquare, Send, Undo2 } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
 import { STATUS, STEPS, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
 import { cn } from "@/lib/utils";
+import { useEvaluations } from "@/components/EvaluationProvider";
+import type { Evaluation } from "@/lib/evaluation";
 
 export const Route = createFileRoute("/danh-gia/$id")({
   loader: ({ params }) => {
     const e = getEvaluation(params.id);
-    if (!e) throw notFound();
-    return e;
+    return e ?? null;
   },
   head: ({ loaderData }) => ({
     meta: [
@@ -31,7 +32,14 @@ const GROUPS: [Criterion["group"], string][] = [
 ];
 
 function Detail() {
-  const ev = Route.useLoaderData();
+  const { evaluations } = useEvaluations();
+  const { id } = Route.useParams();
+  const ev = evaluations.find((evaluation) => evaluation.id === id) ?? Route.useLoaderData();
+  if (!ev) throw notFound();
+  return <EvaluationDetail key={ev.id} ev={ev} />;
+}
+
+function EvaluationDetail({ ev }: { ev: Evaluation }) {
   const [items, setItems] = useState(ev.criteria.map((c) => ({ ...c, manager: c.manager ?? c.self })));
   const stepIdx = STEPS.findIndex((s) => s.key === ev.step);
   const selfT = totalScore(items, "self");
