@@ -11,3 +11,4 @@
 
 - Keep mockup evaluations in the root EvaluationProvider's React state so newly created records remain available across list and detail navigation without persistent storage or server mutations.
 - Keep the creation form in CreateEvaluationDialog and reuse the shared design-system controls to preserve the existing vOffice presentation.
+- Prebundle the creation form's Radix and variant dependencies in Vite so late optimization does not replace the browser's React dependency graph during editing.
