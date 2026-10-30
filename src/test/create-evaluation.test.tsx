@@ -13,10 +13,10 @@ describe("create evaluation", () => {
     fireEvent.change(screen.getByPlaceholderText("Nhập mục tiêu nhiệm vụ"), { target: { value: "Hoàn thành báo cáo" } });
     fireEvent.change(screen.getByPlaceholderText("Nhập chỉ số đo lường"), { target: { value: "Số báo cáo" } });
     fireEvent.change(screen.getByLabelText(/Tỷ trọng/), { target: { value: "80" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tạo đánh giá", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Tạo đánh giá$/ }));
     expect(onCreated).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Tỷ trọng/), { target: { value: "100" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tạo đánh giá", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Tạo đánh giá$/ }));
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({
       unit: "Ban Kiểm thử", owner: "Nguyễn Minh Anh", deadline: "20/11/2026", period: "Quý III/2026", step: "self",
       criteria: [expect.objectContaining({ goal: "Hoàn thành báo cáo", kpi: "Số báo cáo", weight: 1, self: 0 })],
