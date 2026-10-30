@@ -1,0 +1,160 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useState } from "react";
+import { Check, Download, MessageSquare, Send, Undo2 } from "lucide-react";
+import { AppShell, StatusPill } from "@/components/AppShell";
+import { STATUS, STEPS, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/danh-gia/$id")({
+  loader: ({ params }) => {
+    const e = getEvaluation(params.id);
+    if (!e) throw notFound();
+    return e;
+  },
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: loaderData ? `${loaderData.id} – Phiếu đánh giá` : "Phiếu đánh giá" },
+      { name: "description", content: "Phiếu đánh giá kết quả thực hiện nhiệm vụ, chấm điểm theo luồng CQĐV → CQTT → Hội đồng → TGĐ." },
+      { property: "og:title", content: "Phiếu đánh giá nhiệm vụ" },
+      { property: "og:description", content: "Chấm điểm và phê duyệt kết quả thực hiện nhiệm vụ." },
+      { property: "og:type", content: "article" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Detail,
+});
+
+const GROUPS: [Criterion["group"], string][] = [
+  ["A", "A. Nhóm mục tiêu theo nhiệm vụ trọng tâm"],
+  ["B-I", "B.I. Mục tiêu theo chức năng"],
+  ["B-II", "B.II. Chỉ số kiểm soát ngành dọc"],
+];
+
+function Detail() {
+  const ev = Route.useLoaderData();
+  const [items, setItems] = useState(ev.criteria.map((c) => ({ ...c, manager: c.manager ?? c.self })));
+  const stepIdx = STEPS.findIndex((s) => s.key === ev.step);
+  const selfT = totalScore(items, "self");
+  const mgrT = totalScore(items, "manager");
+  const r = rating(mgrT);
+  const setScore = (i: number, v: number) => setItems((s) => s.map((c, j) => (j === i ? { ...c, manager: v } : c)));
+
+  return (
+    <AppShell
+      crumbs={<><Link to="/" className="hover:text-foreground">Đánh giá</Link><span>›</span><span>{ev.id}</span></>}
+      title={`Phiếu đánh giá – ${ev.unit}`}
+      actions={<>
+        <button className="flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm"><Download className="h-4 w-4" />Xuất phiếu</button>
+        <button className="flex items-center gap-1.5 rounded-lg border border-primary px-3 py-2.5 text-sm text-primary"><Undo2 className="h-4 w-4" />Yêu cầu điều chỉnh</button>
+        <button className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Send className="h-4 w-4" />Chuyển bước tiếp</button>
+      </>}
+    >
+      {/* Stepper */}
+      <ol className="mb-5 flex rounded-lg border p-4">
+        {STEPS.map((s, i) => (
+          <li key={s.key} className="flex flex-1 items-center gap-3">
+            <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold",
+              i < stepIdx && "border-success bg-success text-primary-foreground",
+              i === stepIdx && "border-primary bg-primary text-primary-foreground",
+              i > stepIdx && "text-muted-foreground")}>{i < stepIdx ? <Check className="h-4 w-4" /> : i + 1}</span>
+            <div className="text-xs leading-tight">
+              <div className={cn("font-medium", i === stepIdx && "text-primary")}>{s.label}</div>
+              <div className="text-muted-foreground">{s.key === "office" && ev.block === "Khối Đơn vị" ? "Ban Chiến lược" : s.key === "office" ? "Văn phòng" : s.actor}</div>
+            </div>
+            {i < STEPS.length - 1 && <div className={cn("mx-3 h-px flex-1", i < stepIdx ? "bg-success" : "bg-border")} />}
+          </li>
+        ))}
+      </ol>
+
+      <div className="grid grid-cols-[1fr_300px] gap-5">
+        <div className="min-w-0">
+          <div className="mb-4 grid grid-cols-4 gap-4 rounded-lg bg-muted/60 p-4 text-sm">
+            {[["Kỳ đánh giá", ev.period], ["Khối", ev.block], ["Đầu mối", ev.owner], ["Trạng thái", <StatusPill key="s" tone={STATUS[ev.step].tone}>{STATUS[ev.step].label}</StatusPill>]].map(([k, v], i) => (
+              <div key={i}><div className="text-xs text-muted-foreground">{k}</div><div className="mt-1 font-medium">{v}</div></div>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted text-xs">
+                <tr>
+                  <th rowSpan={2} className="px-2 py-2 text-left font-medium">Mục tiêu / KPI</th>
+                  <th rowSpan={2} className="px-2 font-medium">Tỷ trọng</th>
+                  <th colSpan={3} className="border-b px-2 py-1.5 font-medium">Chỉ tiêu</th>
+                  <th rowSpan={2} className="px-2 font-medium">Kết quả</th>
+                  <th rowSpan={2} className="px-2 font-medium">Tự ĐG</th>
+                  <th rowSpan={2} className="px-2 font-medium text-primary">CQTT chấm (1–5)</th>
+                </tr>
+                <tr>{["T", "B", "S"].map((h) => <th key={h} className="px-2 py-1.5 font-medium text-muted-foreground">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {GROUPS.map(([g, label]) => (
+                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={setScore} />
+                ))}
+                <tr className="bg-muted/60 font-semibold">
+                  <td className="px-2 py-3">Tổng điểm (Σ Tỷ trọng × Điểm)</td>
+                  <td className="text-center">{Math.round(items.reduce((a, c) => a + c.weight, 0) * 100)}%</td>
+                  <td colSpan={4} />
+                  <td className="text-center">{selfT.toFixed(2)}</td>
+                  <td className="text-center text-primary">{mgrT.toFixed(2)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <aside className="space-y-4">
+          <div className="rounded-lg border p-4 text-center">
+            <div className="text-xs text-muted-foreground">Xếp loại dự kiến</div>
+            <div className="mt-1 text-5xl font-bold text-primary">{r.ki}</div>
+            <div className="mt-1 text-sm font-medium">{r.label}</div>
+            <div className="mt-3 flex justify-around border-t pt-3 text-sm">
+              <div><div className="text-xs text-muted-foreground">Tự ĐG</div><div className="font-semibold">{selfT.toFixed(2)}</div></div>
+              <div><div className="text-xs text-muted-foreground">CQTT</div><div className="font-semibold">{mgrT.toFixed(2)}</div></div>
+            </div>
+          </div>
+          <div className="rounded-lg border p-4 text-sm">
+            <div className="mb-3 font-medium">Đánh giá tuân thủ</div>
+            {["Địa điểm làm việc", "Nội quy lao động", "Văn hoá Viettel"].map((t) => (
+              <label key={t} className="mb-2 flex items-center justify-between">{t}<select className="rounded border px-2 py-1 text-xs"><option>Tuân thủ</option><option>Vi phạm</option></select></label>
+            ))}
+          </div>
+          <div className="rounded-lg border p-4 text-sm">
+            <div className="mb-2 flex items-center gap-2 font-medium"><MessageSquare className="h-4 w-4" />Ý kiến xử lý</div>
+            <div className="mb-3 space-y-2 text-xs">
+              <div className="rounded bg-muted p-2"><b>Văn phòng</b> · 20/10: Đã tổng hợp, chuyển CQTT.</div>
+              <div className="rounded bg-muted p-2"><b>CQĐV</b> · 18/10: Gửi kết quả tự đánh giá.</div>
+            </div>
+            <textarea rows={3} placeholder="Nhập nhận xét..." className="w-full rounded-md border p-2 text-sm outline-none focus:border-primary" />
+          </div>
+        </aside>
+      </div>
+    </AppShell>
+  );
+}
+
+function Group({ label, rows, setScore }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void }) {
+  return (
+    <>
+      <tr className="bg-accent/50"><td colSpan={8} className="px-2 py-2 text-xs font-semibold text-accent-foreground">{label}</td></tr>
+      {rows.map(([c, i]) => (
+        <tr key={i} className="border-t">
+          <td className="px-2 py-3"><div className="font-medium">{c.goal}</div><div className="text-xs text-muted-foreground">{c.kpi} ({c.unit})</div></td>
+          <td className="text-center">{Math.round(c.weight * 100)}%</td>
+          <td className="text-center text-muted-foreground">{c.target.t}</td>
+          <td className="text-center text-muted-foreground">{c.target.b}</td>
+          <td className="text-center text-muted-foreground">{c.target.s}</td>
+          <td className="text-center">{c.result}</td>
+          <td className="text-center">{c.self}</td>
+          <td className="px-2 text-center">
+            <div className="inline-flex gap-0.5">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} onClick={() => setScore(i, n)} className={cn("h-7 w-7 rounded text-xs font-medium", c.manager === n ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-accent")}>{n}</button>
+              ))}
+            </div>
+          </td>
+        </tr>
+      ))}
+    </>
+  );
+}
