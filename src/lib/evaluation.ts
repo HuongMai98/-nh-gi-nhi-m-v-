@@ -27,7 +27,7 @@ export type Criterion = {
   target: { t: string; b: string; s: string };
   result: string;
   self: number;
-  manager?: number;
+  manager?: number | undefined;
   note?: string;
 };
 

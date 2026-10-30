@@ -81,7 +81,7 @@ function Index() {
             </thead>
             <tbody>
               {rows.map((e) => {
-                const mgr = e.criteria[0].manager !== undefined ? totalScore(e.criteria, "manager") : null;
+                const mgr = e.criteria[0]?.manager !== undefined ? totalScore(e.criteria, "manager") : null;
                 return (
                   <tr key={e.id} className="border-b hover:bg-muted/40">
                     <td className="px-3 py-4 text-muted-foreground">{e.id}</td>
