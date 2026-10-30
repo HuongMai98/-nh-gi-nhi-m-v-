@@ -4,6 +4,9 @@ import { BarChart3, Eye, KanbanSquare, List, Plus, RefreshCw, Search, SlidersHor
 import { AppShell, StatusPill } from "@/components/AppShell";
 import { EVALUATIONS, STATUS, STEPS, rating, totalScore, type Step } from "@/lib/evaluation";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { CreateEvaluationDialog } from "@/components/CreateEvaluationDialog";
+import { useEvaluations } from "@/components/EvaluationProvider";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,12 +23,16 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const { evaluations } = useEvaluations();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [created, setCreated] = useState("");
+  const [period, setPeriod] = useState("Quý III/2026");
   const [filter, setFilter] = useState<Set<Step>>(new Set(STEPS.map((s) => s.key)));
   const [block, setBlock] = useState<"all" | "Khối Cơ quan" | "Khối Đơn vị">("all");
   const [q, setQ] = useState("");
   const rows = useMemo(
-    () => EVALUATIONS.filter((e) => filter.has(e.step) && (block === "all" || e.block === block) && e.unit.toLowerCase().includes(q.toLowerCase())),
-    [filter, block, q],
+    () => evaluations.filter((e) => e.period === period && filter.has(e.step) && (block === "all" || e.block === block) && e.unit.toLowerCase().includes(q.toLowerCase())),
+    [evaluations, period, filter, block, q],
   );
   const toggle = (k: Step) => setFilter((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
@@ -35,9 +42,11 @@ function Index() {
       title="Đánh giá nhiệm vụ"
       actions={<>
         <button className="rounded-lg border p-2.5 text-muted-foreground"><RefreshCw className="h-4 w-4" /></button>
-        <button className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Plus className="h-4 w-4" />Tạo kỳ đánh giá</button>
+        <Button onClick={() => { setCreated(""); setCreateOpen(true); }} className="h-10"><Plus />Tạo đánh giá</Button>
       </>}
     >
+      {createOpen && <CreateEvaluationDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={(evaluation) => { setCreated(`Đã tạo phiếu ${evaluation.id}`); setPeriod(evaluation.period); setQ(""); setBlock("all"); setFilter(new Set(STEPS.map((step) => step.key))); }} />}
+      {created && <div role="status" className="mb-4 rounded-md border border-success/40 bg-success-soft px-4 py-3 text-sm text-success">{created}</div>}
       <div className="mb-4 flex gap-1 border-b">
         {[[BarChart3, "Biểu đồ"], [List, "Danh sách"], [KanbanSquare, "Kanban"]].map(([I, l], i) => {
           const Icon = I as typeof List;
@@ -48,14 +57,14 @@ function Index() {
       <div className="flex gap-4">
         <aside className="w-60 shrink-0 rounded-lg bg-muted/60 p-4 text-sm">
           <div className="mb-3 font-medium">Kỳ đánh giá</div>
-          <select className="mb-5 w-full rounded-md border bg-card px-3 py-2"><option>Quý III/2026</option><option>Quý II/2026</option></select>
+          <select aria-label="Kỳ đánh giá" value={period} onChange={(event) => setPeriod(event.target.value)} className="mb-5 w-full rounded-md border bg-card px-3 py-2">{Array.from(new Set(["Quý III/2026", "Quý II/2026", ...evaluations.map((evaluation) => evaluation.period)])).map((value) => <option key={value}>{value}</option>)}</select>
           <div className="mb-3 border-b pb-3 font-medium">Bước xử lý</div>
           <div className="space-y-3">
             {STEPS.map((s) => (
               <label key={s.key} className="flex cursor-pointer items-center gap-2.5">
                 <input type="checkbox" checked={filter.has(s.key)} onChange={() => toggle(s.key)} className="h-4 w-4 accent-primary" />
                 <span>{STATUS[s.key].label}</span>
-                <span className="ml-auto text-xs text-muted-foreground">{EVALUATIONS.filter((e) => e.step === s.key).length}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && e.step === s.key).length}</span>
               </label>
             ))}
           </div>
@@ -80,6 +89,7 @@ function Index() {
               <tr>{["Mã phiếu", "Cơ quan / Đơn vị", "Khối", "Hạn đánh giá", "Tự ĐG", "QLTT ĐG", "Xếp loại", "Trạng thái", "Thao tác"].map((h) => <th key={h} className="px-3 py-3 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody>
+              {rows.length === 0 && <tr><td colSpan={9} className="py-10 text-center text-muted-foreground">Không có phiếu đánh giá phù hợp</td></tr>}
               {rows.map((e) => {
                 const mgr = e.criteria[0]?.manager !== undefined ? totalScore(e.criteria, "manager") : null;
                 return (
