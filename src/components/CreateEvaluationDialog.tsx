@@ -3,7 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useEvaluations } from "@/components/EvaluationProvider";
+import { useEvaluations } from "@/components/evaluation-context";
 import type { Criterion, Evaluation } from "@/lib/evaluation";
 
 const blankCriterion = (): Criterion => ({ group: "A", goal: "", kpi: "", unit: "", weight: 1, target: { t: "", b: "", s: "" }, result: "", self: 0 });
@@ -70,8 +70,8 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated }: { open
                   <label className="space-y-1 text-sm">Chỉ số đo lường KPI <span className="text-primary">*</span><Input required value={item.kpi} onChange={(event) => update(index, { kpi: event.target.value })} placeholder="Nhập chỉ số đo lường" /></label>
                   <label className="space-y-1 text-sm">Đơn vị đo<Input value={item.unit} onChange={(event) => update(index, { unit: event.target.value })} placeholder="$, số lượng, %, điểm…" /></label>
                   <label className="space-y-1 text-sm sm:col-span-2">Phương pháp đo<Input value={item.method ?? ""} onChange={(event) => update(index, { method: event.target.value })} placeholder="Công thức hoặc mô tả cách tính" /></label>
-                  <label className="space-y-1 text-sm">Ngày bắt đầu<Input type="date" value={item.startDate ?? ""} onChange={(event) => update(index, { startDate: event.target.value })} /></label>
-                  <label className="space-y-1 text-sm">Ngày hoàn thành<Input type="date" value={item.endDate ?? ""} onChange={(event) => update(index, { endDate: event.target.value })} /></label>
+                  <div className="space-y-1 text-sm"><div>Ngày bắt đầu</div><div className="text-muted-foreground">{item.startDate ?? "—"}</div></div>
+                  <div className="space-y-1 text-sm"><div>Ngày hoàn thành</div><div className="text-muted-foreground">{item.endDate ?? "—"}</div></div>
                   <label className="space-y-1 text-sm sm:col-span-2">Kết quả thực hiện<Input value={item.result} onChange={(event) => update(index, { result: event.target.value })} placeholder="Nhập kết quả (nếu có)" /></label>
                   <div className="grid grid-cols-3 gap-3 sm:col-span-2">{(["t", "b", "s"] as const).map((key) => <label key={key} className="space-y-1 text-sm">Chỉ tiêu {key.toUpperCase()}<Input value={item.target[key]} onChange={(event) => update(index, { target: { ...item.target, [key]: event.target.value } })} /></label>)}</div>
                 </div>

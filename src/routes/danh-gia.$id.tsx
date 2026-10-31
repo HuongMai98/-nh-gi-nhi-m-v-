@@ -5,7 +5,7 @@ import { AppShell, StatusPill } from "@/components/AppShell";
 import { STATUS, STEPS, canSelfEvaluate, MOCK_CURRENT_PERFORMER, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useEvaluations } from "@/components/EvaluationProvider";
+import { useEvaluations } from "@/components/evaluation-context";
 import type { Evaluation } from "@/lib/evaluation";
 
 export const Route = createFileRoute("/danh-gia/$id")({
@@ -51,7 +51,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
   const r = rating(mgrT);
   const setScore = (i: number, v: number) => setItems((s) => s.map((c, j) => (j === i ? { ...c, manager: v } : c)));
   const setSelfScore = (i: number, v: number) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, self: v } : c)); };
-  const setField = (i: number, f: "kpi" | "method" | "unit" | "startDate" | "endDate" | "result", v: string) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, [f]: v } : c)); };
+  const setField = (i: number, f: Field, v: string) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, [f]: v } : c)); };
 
   return (
     <AppShell
@@ -154,15 +154,15 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
   );
 }
 
-type Field = "kpi" | "method" | "unit" | "startDate" | "endDate" | "result";
+type Field = "kpi" | "method" | "unit" | "result";
 const cell = "h-8 w-full rounded-md border border-input bg-card px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring";
 
 function Group({ label, rows, setScore, setSelfScore, setField }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void; setSelfScore?: ((i: number, v: number) => void) | undefined; setField: (i: number, f: Field, v: string) => void }) {
   const text = (c: Criterion, i: number, f: Field, name: string, w: string, ph = "") => (
     <td className="px-1 py-2"><input aria-label={`${name} mục tiêu ${i + 1}`} value={c[f] ?? ""} placeholder={ph} onChange={(e) => setField(i, f, e.target.value)} className={cn(cell, w)} /></td>
   );
-  const date = (c: Criterion, i: number, f: Field, name: string) => (
-    <td className="px-1 py-2"><input type="date" aria-label={`${name} mục tiêu ${i + 1}`} value={c[f] ?? ""} onChange={(e) => setField(i, f, e.target.value)} className={cn(cell, "w-36")} /></td>
+  const date = (value: string | undefined) => (
+    <td className="whitespace-nowrap px-2 py-2 text-center">{value ? <time dateTime={value}>{/^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-").reverse().join("/") : value}</time> : "—"}</td>
   );
   return (
     <>
@@ -177,8 +177,8 @@ function Group({ label, rows, setScore, setSelfScore, setField }: { label: strin
           <td className="text-center text-muted-foreground">{c.target.t}</td>
           <td className="text-center text-muted-foreground">{c.target.b}</td>
           <td className="text-center text-muted-foreground">{c.target.s}</td>
-          {date(c, i, "startDate", "Ngày bắt đầu")}
-          {date(c, i, "endDate", "Ngày hoàn thành")}
+          {date(c.startDate)}
+          {date(c.endDate)}
           {text(c, i, "result", "Kết quả thực hiện", "min-w-[180px]", "Nhập kết quả")}
           <td className="px-2 text-center">{setSelfScore ? <select aria-label={`Tự đánh giá mục tiêu ${i + 1}`} value={c.self} onChange={(event) => setSelfScore(i, Number(event.target.value))} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value={0}>—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.self}</td>
           <td className="px-2 text-center">
