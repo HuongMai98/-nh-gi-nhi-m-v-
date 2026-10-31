@@ -103,6 +103,9 @@ export const EVALUATIONS: Evaluation[] = units.map(([unit, block, step, owner], 
   updated: `${String(20 + (i % 9)).padStart(2, "0")}/10/2026 1${i % 6}:0${i}:12`,
   criteria: base.map((c, j) => ({
     ...c,
+    // Sample task dates for the Q3 mockup, not live task-screen data.
+    startDate: `2026-07-${String(1 + j * 2).padStart(2, "0")}`,
+    endDate: `2026-09-${String(20 + j).padStart(2, "0")}`,
     self: Math.max(1, Math.min(5, c.self - ((i + j) % 3 === 0 ? 1 : 0))),
     manager: ["self", "office"].includes(step) ? undefined : c.manager,
   })),

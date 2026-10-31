@@ -4,6 +4,18 @@ import { ASSIGNING_UNIT, EVALUATIONS, canSelfEvaluate, rating, totalScore, type 
 const c = (weight: number, self: number, manager: number) => ({ weight, self, manager }) as Criterion;
 
 describe("evaluation scoring", () => {
+  it("provides start and completion dates for every sample task", () => {
+    expect(EVALUATIONS).toHaveLength(8);
+    for (const evaluation of EVALUATIONS) {
+      expect(evaluation.criteria).toHaveLength(9);
+      for (const criterion of evaluation.criteria) {
+        expect(criterion.startDate).toMatch(/^2026-07-\d{2}$/);
+        expect(criterion.endDate).toMatch(/^2026-09-\d{2}$/);
+        expect(Date.parse(criterion.endDate ?? "")).toBeGreaterThan(Date.parse(criterion.startDate ?? ""));
+      }
+    }
+    expect(EVALUATIONS[0]?.criteria[0]).toMatchObject({ startDate: "2026-07-01", endDate: "2026-09-20" });
+  });
   it("assigns work from Tập đoàn Công nghệ - Viễn thông Quân đội", () => {
     expect(ASSIGNING_UNIT).toEqual({ name: "Tập đoàn Công nghệ - Viễn thông Quân đội", label: "Tập đoàn" });
   });
