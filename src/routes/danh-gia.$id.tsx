@@ -33,11 +33,11 @@ const GROUPS: [Criterion["group"], string][] = [
 ];
 
 function Detail() {
-  const { evaluations } = useEvaluations();
+  const { evaluations, previewRole } = useEvaluations();
   const { id } = Route.useParams();
   const ev = evaluations.find((evaluation) => evaluation.id === id) ?? Route.useLoaderData();
   if (!ev) throw notFound();
-  return <EvaluationDetail key={`${ev.id}-${ev.step}`} ev={ev} />;
+  return <EvaluationDetail key={`${ev.id}-${ev.step}-${previewRole}`} ev={ev} />;
 }
 
 function EvaluationDetail({ ev }: { ev: Evaluation }) {
