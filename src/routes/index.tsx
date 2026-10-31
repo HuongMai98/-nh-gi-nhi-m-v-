@@ -6,7 +6,7 @@ import { ASSIGNING_UNIT, STATUS, STEPS, canSelfEvaluate, MOCK_CURRENT_PERFORMER,
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CreateEvaluationDialog } from "@/components/CreateEvaluationDialog";
-import { useEvaluations } from "@/components/EvaluationProvider";
+import { useEvaluations } from "@/components/evaluation-context";
 
 export const Route = createFileRoute("/")({
   head: () => ({

@@ -5,7 +5,7 @@ import { AppShell, StatusPill } from "@/components/AppShell";
 import { STATUS, STEPS, canSelfEvaluate, MOCK_CURRENT_PERFORMER, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useEvaluations } from "@/components/EvaluationProvider";
+import { useEvaluations } from "@/components/evaluation-context";
 import type { Evaluation } from "@/lib/evaluation";
 
 export const Route = createFileRoute("/danh-gia/$id")({

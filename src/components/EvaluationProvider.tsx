@@ -1,8 +1,6 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { EVALUATIONS, canSelfEvaluate, MOCK_CURRENT_PERFORMER, type Criterion, type Evaluation } from "@/lib/evaluation";
-
-type Ctx = { evaluations: Evaluation[]; addEvaluation: (evaluation: Evaluation) => void; saveSelfEvaluation: (id: string, criteria: Criterion[]) => void; saveCriteriaDetails: (id: string, criteria: Criterion[]) => void };
-const EvaluationContext = createContext<Ctx | null>(null);
+import { EvaluationContext } from "@/components/evaluation-context";
 
 export function EvaluationProvider({ children }: { children: ReactNode }) {
   const [evaluations, setEvaluations] = useState(EVALUATIONS);
@@ -13,8 +11,3 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
   return <EvaluationContext.Provider value={{ evaluations, addEvaluation: (evaluation) => setEvaluations((current) => [evaluation, ...current]), saveSelfEvaluation, saveCriteriaDetails }}>{children}</EvaluationContext.Provider>;
 }
 
-export function useEvaluations() {
-  const context = useContext(EvaluationContext);
-  if (!context) throw new Error("EvaluationProvider is required");
-  return context;
-}
