@@ -31,6 +31,9 @@ export type Criterion = {
   goal: string;
   kpi: string;
   unit: string;
+  method?: string | undefined;
+  startDate?: string | undefined;
+  endDate?: string | undefined;
   weight: number;
   target: { t: string; b: string; s: string };
   result: string;
