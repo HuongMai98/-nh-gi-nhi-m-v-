@@ -17,3 +17,5 @@
 - Prebundle the creation form's Radix and variant dependencies in Vite so late optimization does not replace the browser's React dependency graph during editing.
 - Preserve task-owned criterion dates when saving evaluation descriptions; evaluation forms display these values without editing them so task data remains the source of truth.
 - Keep evaluation context and its hook outside the provider component module so Fast Refresh cannot replace the context identity while mounted routes still consume it.
+- Keep preview role, self-submission notifications, and manager scoring in EvaluationProvider state; pure transitions in evaluation.ts validate handoffs so this mockup needs no real messaging or auth services.
+- Insert manager review between self and office; submission locks self scores and manager completion returns the record to the existing aggregation workflow.

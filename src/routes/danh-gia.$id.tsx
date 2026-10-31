@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, Download, MessageSquare, Save, Send, Undo2 } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
-import { STATUS, STEPS, canSelfEvaluate, mockPerformerFor, managerEvaluationTotal, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
+import { STATUS, STEPS, canSelfEvaluate, mockPerformerFor, managerEvaluationTotal, scoresComplete, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useEvaluations } from "@/components/evaluation-context";
@@ -37,13 +37,15 @@ function Detail() {
   const { id } = Route.useParams();
   const ev = evaluations.find((evaluation) => evaluation.id === id) ?? Route.useLoaderData();
   if (!ev) throw notFound();
-  return <EvaluationDetail key={ev.id} ev={ev} />;
+  return <EvaluationDetail key={`${ev.id}-${ev.step}`} ev={ev} />;
 }
 
 function EvaluationDetail({ ev }: { ev: Evaluation }) {
-  const { saveSelfEvaluation, saveCriteriaDetails } = useEvaluations();
-  const canSelf = canSelfEvaluate(ev, mockPerformerFor(ev));
+  const { saveSelfEvaluation, saveCriteriaDetails, previewRole, submitSelfEvaluation, saveManagerEvaluation } = useEvaluations();
+  const canSelf = previewRole === "performer" && !ev.selfSubmittedAt && canSelfEvaluate(ev, mockPerformerFor(ev));
+  const canManager = previewRole === "manager" && ev.step === "manager";
   const [saved, setSaved] = useState("");
+  const [error, setError] = useState("");
   const [items, setItems] = useState<Criterion[]>(ev.criteria.map((c) => ({ ...c, manager: ev.step === "self" ? undefined : c.manager })));
   const stepIdx = STEPS.findIndex((s) => s.key === ev.step);
   const selfT = totalScore(items, "self");
@@ -60,15 +62,26 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
       actions={<>
         <Button variant="outline" onClick={() => { saveCriteriaDetails(ev.id, items); setSaved("Đã lưu thông tin phiếu"); }}><Save />Lưu thông tin</Button>
         {canSelf && <Button onClick={() => { saveCriteriaDetails(ev.id, items); saveSelfEvaluation(ev.id, items); setSaved("Đã lưu tự đánh giá"); }}><Save />Lưu tự đánh giá</Button>}
+        {canSelf && ev.step === "self" && <Button onClick={() => {
+          if (!scoresComplete(items, "self")) { setError("Vui lòng chọn điểm tự đánh giá từ 1–5 cho tất cả mục tiêu."); return; }
+          saveCriteriaDetails(ev.id, items); submitSelfEvaluation(ev.id, items);
+        }}><Send />Gửi QLTT đánh giá</Button>}
+        {canManager && <><Button variant="outline" onClick={() => { saveManagerEvaluation(ev.id, items); setSaved("Đã lưu điểm QLTT"); }}><Save />Lưu điểm QLTT</Button><Button onClick={() => {
+          if (!scoresComplete(items, "manager")) { setError("Vui lòng chọn điểm QLTT từ 1–5 cho tất cả mục tiêu."); return; }
+          saveManagerEvaluation(ev.id, items, true);
+        }}><Check />Hoàn tất đánh giá QLTT</Button></>}
         <button className="flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm"><Download className="h-4 w-4" />Xuất phiếu</button>
         <button className="flex items-center gap-1.5 rounded-lg border border-primary px-3 py-2.5 text-sm text-primary"><Undo2 className="h-4 w-4" />Yêu cầu điều chỉnh</button>
-        <button className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Send className="h-4 w-4" />Chuyển bước tiếp</button>
+        {!["self", "manager"].includes(ev.step) && <button className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Send className="h-4 w-4" />Chuyển bước tiếp</button>}
       </>}
     >
       {saved && <p role="status" className="mb-4 text-sm text-success">{saved}</p>}
-      <ol className="mb-5 flex rounded-lg border p-4">
+      {error && <p role="alert" className="mb-4 text-sm text-primary">{error}</p>}
+      {ev.step === "manager" && <p role="status" className="mb-4 border-l-2 border-info bg-info-soft px-4 py-3 text-sm text-info">{ev.owner} đã gửi tự đánh giá lúc {ev.selfSubmittedAt}. Chờ QLTT đánh giá.</p>}
+      {ev.managerCompletedAt && <p role="status" className="mb-4 text-sm text-success">QLTT đã hoàn tất đánh giá lúc {ev.managerCompletedAt}.</p>}
+      <ol className="mb-5 flex overflow-x-auto rounded-lg border p-4">
         {STEPS.map((s, i) => (
-          <li key={s.key} className="flex flex-1 items-center gap-3">
+          <li key={s.key} className="flex min-w-36 flex-1 items-center gap-3">
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold",
               i < stepIdx && "border-success bg-success text-primary-foreground",
               i === stepIdx && "border-primary bg-primary text-primary-foreground",
@@ -110,7 +123,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
               </thead>
               <tbody>
                 {GROUPS.map(([g, label]) => (
-                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={ev.step === "self" ? undefined : setScore} setSelfScore={canSelf ? setSelfScore : undefined} setField={setField} />
+                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={canManager ? setScore : undefined} setSelfScore={canSelf ? setSelfScore : undefined} setField={setField} />
                 ))}
                 <tr className="bg-muted/60 font-semibold">
                   <td colSpan={4} className="px-2 py-3">Tổng điểm (Σ Tỷ trọng × Điểm)</td>
@@ -131,7 +144,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
             <div className="mt-1 text-sm font-medium">{r?.label ?? "Chưa có đánh giá"}</div>
             <div className="mt-3 flex justify-around border-t pt-3 text-sm">
               <div><div className="text-xs text-muted-foreground">Tự ĐG</div><div className="font-semibold">{selfT.toFixed(2)}</div></div>
-              <div><div className="text-xs text-muted-foreground">CQTT</div><div className="min-h-5 font-semibold">{mgrT?.toFixed(2) ?? ""}</div></div>
+              <div><div className="text-xs text-muted-foreground">QLTT</div><div className="min-h-5 font-semibold">{mgrT?.toFixed(2) ?? ""}</div></div>
             </div>
           </div>
           <div className="rounded-lg border p-4 text-sm">
@@ -182,11 +195,7 @@ function Group({ label, rows, setScore, setSelfScore, setField }: { label: strin
           {text(c, i, "result", "Kết quả thực hiện", "min-w-[180px]", "Nhập kết quả")}
           <td className="px-2 text-center">{setSelfScore ? <select aria-label={`Tự đánh giá mục tiêu ${i + 1}`} value={c.self} onChange={(event) => setSelfScore(i, Number(event.target.value))} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value={0}>—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.self}</td>
           <td className="px-2 text-center">
-            {setScore && <div className="inline-flex gap-0.5">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <Button key={n} variant={c.manager === n ? "default" : "secondary"} size="icon" onClick={() => setScore(i, n)} className="h-7 w-7 rounded text-xs font-medium">{n}</Button>
-              ))}
-            </div>}
+            {setScore ? <select aria-label={`QLTT đánh giá mục tiêu ${i + 1}`} value={c.manager ?? ""} onChange={(event) => { if (event.target.value) setScore(i, Number(event.target.value)); }} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value="">—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.manager ?? ""}
           </td>
         </tr>
       ))}

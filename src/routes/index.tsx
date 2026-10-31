@@ -23,7 +23,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { evaluations } = useEvaluations();
+  const { evaluations, previewRole } = useEvaluations();
   const [createOpen, setCreateOpen] = useState(false);
   const [created, setCreated] = useState("");
   const [period, setPeriod] = useState("Quý III/2026");
@@ -106,7 +106,8 @@ function Index() {
                     <td className="px-3 py-4"><StatusPill tone={STATUS[e.step].tone}>{STATUS[e.step].label}</StatusPill></td>
                     <td className="px-3 py-4">
                       <div className="flex gap-3 text-muted-foreground">
-                        {canSelfEvaluate(e, mockPerformerFor(e)) && <Button asChild variant="ghost" size="icon"><Link to="/danh-gia/$id" params={{ id: e.id }} title="Tự đánh giá" aria-label={`Tự đánh giá ${e.id}`}><Star /></Link></Button>}
+                        {previewRole === "performer" && !e.selfSubmittedAt && canSelfEvaluate(e, mockPerformerFor(e)) && <Button asChild variant="ghost" size="icon"><Link to="/danh-gia/$id" params={{ id: e.id }} title="Tự đánh giá" aria-label={`Tự đánh giá ${e.id}`}><Star /></Link></Button>}
+                        {previewRole === "manager" && e.step === "manager" && <Button asChild variant="outline" size="sm"><Link to="/danh-gia/$id" params={{ id: e.id }}>Đánh giá</Link></Button>}
                         <Link to="/danh-gia/$id" params={{ id: e.id }} title="Xem chi tiết"><Eye className="h-4 w-4 hover:text-primary" /></Link>
                       </div>
                     </td>
