@@ -147,7 +147,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
   );
 }
 
-function Group({ label, rows, setScore, setSelfScore }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void; setSelfScore?: (i: number, v: number) => void }) {
+function Group({ label, rows, setScore, setSelfScore }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void; setSelfScore?: ((i: number, v: number) => void) | undefined }) {
   return (
     <>
       <tr className="bg-accent/50"><td colSpan={8} className="px-2 py-2 text-xs font-semibold text-accent-foreground">{label}</td></tr>
