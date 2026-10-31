@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type Context } from "react";
 import type { Criterion, Evaluation, PreviewRole } from "@/lib/evaluation";
 
 type EvaluationState = {
@@ -13,8 +13,13 @@ type EvaluationState = {
   openManagerNotification: (id: string) => void;
 };
 
-// Keep context identity outside the component's Fast Refresh boundary.
-export const EvaluationContext = createContext<EvaluationState | null>(null);
+// Preserve identity even when this module itself is replaced during Vite HMR.
+// The cache is module-local HMR data, never a global user-state store.
+const previousContext = import.meta.hot?.data.evaluationContext as Context<EvaluationState | null> | undefined;
+export const EvaluationContext = previousContext ?? createContext<EvaluationState | null>(null);
+if (import.meta.hot) {
+  import.meta.hot.data.evaluationContext = EvaluationContext;
+}
 
 export function useEvaluations() {
   const context = useContext(EvaluationContext);
