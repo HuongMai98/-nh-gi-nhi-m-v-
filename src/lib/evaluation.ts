@@ -1,4 +1,5 @@
-export type Step = "self" | "office" | "cqtt" | "council" | "ceo" | "done";
+export type Step = "self" | "manager" | "office" | "cqtt" | "council" | "ceo" | "done";
+export type PreviewRole = "performer" | "manager";
 
 export const ASSIGNING_UNIT = { name: "Tập đoàn Công nghệ - Viễn thông Quân đội", label: "Tập đoàn" };
 export const MOCK_CURRENT_PERFORMER = "Đinh Ngọc Tuấn";
@@ -17,6 +18,7 @@ export function canSelfEvaluate(evaluation: Evaluation, performer: string) {
 
 export const STEPS: { key: Step; label: string; actor: string }[] = [
   { key: "self", label: "Tự đánh giá", actor: "Người thực hiện" },
+  { key: "manager", label: "QLTT đánh giá", actor: "Quản lý trực tiếp" },
   { key: "office", label: "Tổng hợp KQ", actor: "Văn phòng / Ban CL" },
   { key: "cqtt", label: "Rà soát, chấm điểm", actor: "CQTT" },
   { key: "council", label: "Chấm điểm, tính Ki", actor: "Hội đồng" },
@@ -26,6 +28,7 @@ export const STEPS: { key: Step; label: string; actor: string }[] = [
 
 export const STATUS: Record<Step, { label: string; tone: "warning" | "info" | "danger" | "success" | "muted" }> = {
   self: { label: "Chờ tự đánh giá", tone: "warning" },
+  manager: { label: "Chờ QLTT đánh giá", tone: "warning" },
   office: { label: "Đang tổng hợp", tone: "info" },
   cqtt: { label: "CQTT đang rà soát", tone: "info" },
   council: { label: "Hội đồng chấm điểm", tone: "info" },
@@ -58,8 +61,31 @@ export type Evaluation = {
   step: Step;
   deadline: string;
   updated: string;
+  selfSubmittedAt?: string;
+  managerCompletedAt?: string;
+  notificationRead?: boolean;
   criteria: Criterion[];
 };
+
+export const scoresComplete = (criteria: Criterion[], who: "self" | "manager") => criteria.length > 0 && criteria.every((item) => {
+  const score = item[who];
+  return score !== undefined && Number.isInteger(score) && score >= 1 && score <= 5;
+});
+
+/** In-memory mockup handoff; no external notification or authorization. */
+export function submitToManager(evaluation: Evaluation, criteria: Criterion[], timestamp: string): Evaluation {
+  if (evaluation.step !== "self" || !scoresComplete(criteria, "self") || criteria.length !== evaluation.criteria.length) return evaluation;
+  return { ...evaluation, step: "manager", updated: timestamp, selfSubmittedAt: timestamp, notificationRead: false,
+    criteria: evaluation.criteria.map((item, i) => ({ ...item, self: criteria[i]?.self ?? item.self, manager: undefined })) };
+}
+
+export function saveManagerScores(evaluation: Evaluation, criteria: Criterion[], timestamp: string, complete = false): Evaluation {
+  if (evaluation.step !== "manager" || criteria.length !== evaluation.criteria.length || (complete && !scoresComplete(criteria, "manager"))) return evaluation;
+  const valid = criteria.every((item) => item.manager === undefined || (Number.isInteger(item.manager) && item.manager >= 1 && item.manager <= 5));
+  if (!valid) return evaluation;
+  return { ...evaluation, updated: timestamp, ...(complete ? { step: "office" as const, managerCompletedAt: timestamp } : {}),
+    criteria: evaluation.criteria.map((item, i) => ({ ...item, manager: criteria[i]?.manager })) };
+}
 
 /** Σ weight × score, rounded to 2 decimals. */
 export function totalScore(items: Criterion[], who: "self" | "manager") {
