@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { ASSIGNING_UNIT, EVALUATIONS, canSelfEvaluate, rating, totalScore, type Criterion } from "@/lib/evaluation";
+import { ASSIGNING_UNIT, EVALUATIONS, canSelfEvaluate, mockPerformerFor, managerEvaluationTotal, rating, totalScore, type Criterion } from "@/lib/evaluation";
 
 const c = (weight: number, self: number, manager: number) => ({ weight, self, manager }) as Criterion;
 
 describe("evaluation scoring", () => {
+  it("previews the performer for pending self-evaluation", () => {
+    const pending = EVALUATIONS[3];
+    if (!pending) throw new Error("Missing fixture");
+    expect(pending.step).toBe("self");
+    expect(mockPerformerFor(pending)).toBe("Nguyễn Thu Hà");
+    expect(canSelfEvaluate(pending, mockPerformerFor(pending))).toBe(true);
+  });
+  it("keeps manager evaluation empty during pending self-evaluation", () => {
+    const pending = EVALUATIONS[3];
+    if (!pending) throw new Error("Missing fixture");
+    expect(pending.criteria.every((item) => item.manager === undefined)).toBe(true);
+    expect(managerEvaluationTotal(pending)).toBeNull();
+    expect(managerEvaluationTotal(pending, pending.criteria.map((item) => ({ ...item, manager: 5 })))).toBeNull();
+  });
   it("provides start and completion dates for every sample task", () => {
     expect(EVALUATIONS).toHaveLength(8);
     for (const evaluation of EVALUATIONS) {

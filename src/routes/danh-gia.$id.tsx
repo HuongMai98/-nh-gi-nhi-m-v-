@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, Download, MessageSquare, Save, Send, Undo2 } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
-import { STATUS, STEPS, canSelfEvaluate, MOCK_CURRENT_PERFORMER, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
+import { STATUS, STEPS, canSelfEvaluate, mockPerformerFor, managerEvaluationTotal, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useEvaluations } from "@/components/evaluation-context";
@@ -42,13 +42,13 @@ function Detail() {
 
 function EvaluationDetail({ ev }: { ev: Evaluation }) {
   const { saveSelfEvaluation, saveCriteriaDetails } = useEvaluations();
-  const canSelf = canSelfEvaluate(ev, MOCK_CURRENT_PERFORMER);
+  const canSelf = canSelfEvaluate(ev, mockPerformerFor(ev));
   const [saved, setSaved] = useState("");
-  const [items, setItems] = useState(ev.criteria.map((c) => ({ ...c, manager: c.manager ?? c.self })));
+  const [items, setItems] = useState<Criterion[]>(ev.criteria.map((c) => ({ ...c, manager: ev.step === "self" ? undefined : c.manager })));
   const stepIdx = STEPS.findIndex((s) => s.key === ev.step);
   const selfT = totalScore(items, "self");
-  const mgrT = totalScore(items, "manager");
-  const r = rating(mgrT);
+  const mgrT = managerEvaluationTotal(ev, items);
+  const r = mgrT === null ? null : rating(mgrT);
   const setScore = (i: number, v: number) => setItems((s) => s.map((c, j) => (j === i ? { ...c, manager: v } : c)));
   const setSelfScore = (i: number, v: number) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, self: v } : c)); };
   const setField = (i: number, f: Field, v: string) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, [f]: v } : c)); };
@@ -110,14 +110,14 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
               </thead>
               <tbody>
                 {GROUPS.map(([g, label]) => (
-                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={setScore} setSelfScore={canSelf ? setSelfScore : undefined} setField={setField} />
+                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={ev.step === "self" ? undefined : setScore} setSelfScore={canSelf ? setSelfScore : undefined} setField={setField} />
                 ))}
                 <tr className="bg-muted/60 font-semibold">
                   <td colSpan={4} className="px-2 py-3">Tổng điểm (Σ Tỷ trọng × Điểm)</td>
                   <td className="text-center">{Math.round(items.reduce((a, c) => a + c.weight, 0) * 100)}%</td>
                   <td colSpan={6} />
                   <td className="text-center">{selfT.toFixed(2)}</td>
-                  <td className="text-center text-primary">{mgrT.toFixed(2)}</td>
+                  <td className="text-center text-primary">{mgrT?.toFixed(2) ?? ""}</td>
                 </tr>
               </tbody>
             </table>
@@ -127,11 +127,11 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
         <aside className="space-y-4">
           <div className="rounded-lg border p-4 text-center">
             <div className="text-xs text-muted-foreground">Xếp loại dự kiến</div>
-            <div className="mt-1 text-5xl font-bold text-primary">{r.ki}</div>
-            <div className="mt-1 text-sm font-medium">{r.label}</div>
+            <div className="mt-1 text-5xl font-bold text-primary">{r?.ki ?? "—"}</div>
+            <div className="mt-1 text-sm font-medium">{r?.label ?? "Chưa có đánh giá"}</div>
             <div className="mt-3 flex justify-around border-t pt-3 text-sm">
               <div><div className="text-xs text-muted-foreground">Tự ĐG</div><div className="font-semibold">{selfT.toFixed(2)}</div></div>
-              <div><div className="text-xs text-muted-foreground">CQTT</div><div className="font-semibold">{mgrT.toFixed(2)}</div></div>
+              <div><div className="text-xs text-muted-foreground">CQTT</div><div className="min-h-5 font-semibold">{mgrT?.toFixed(2) ?? ""}</div></div>
             </div>
           </div>
           <div className="rounded-lg border p-4 text-sm">
@@ -157,7 +157,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
 type Field = "kpi" | "method" | "unit" | "result";
 const cell = "h-8 w-full rounded-md border border-input bg-card px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring";
 
-function Group({ label, rows, setScore, setSelfScore, setField }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void; setSelfScore?: ((i: number, v: number) => void) | undefined; setField: (i: number, f: Field, v: string) => void }) {
+function Group({ label, rows, setScore, setSelfScore, setField }: { label: string; rows: (readonly [Criterion, number])[]; setScore: ((i: number, v: number) => void) | undefined; setSelfScore?: ((i: number, v: number) => void) | undefined; setField: (i: number, f: Field, v: string) => void }) {
   const text = (c: Criterion, i: number, f: Field, name: string, w: string, ph = "") => (
     <td className="px-1 py-2"><input aria-label={`${name} mục tiêu ${i + 1}`} value={c[f] ?? ""} placeholder={ph} onChange={(e) => setField(i, f, e.target.value)} className={cn(cell, w)} /></td>
   );
@@ -182,11 +182,11 @@ function Group({ label, rows, setScore, setSelfScore, setField }: { label: strin
           {text(c, i, "result", "Kết quả thực hiện", "min-w-[180px]", "Nhập kết quả")}
           <td className="px-2 text-center">{setSelfScore ? <select aria-label={`Tự đánh giá mục tiêu ${i + 1}`} value={c.self} onChange={(event) => setSelfScore(i, Number(event.target.value))} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value={0}>—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.self}</td>
           <td className="px-2 text-center">
-            <div className="inline-flex gap-0.5">
+            {setScore && <div className="inline-flex gap-0.5">
               {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} onClick={() => setScore(i, n)} className={cn("h-7 w-7 rounded text-xs font-medium", c.manager === n ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-accent")}>{n}</button>
+                <Button key={n} variant={c.manager === n ? "default" : "secondary"} size="icon" onClick={() => setScore(i, n)} className="h-7 w-7 rounded text-xs font-medium">{n}</Button>
               ))}
-            </div>
+            </div>}
           </td>
         </tr>
       ))}

@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { BarChart3, Eye, KanbanSquare, List, Plus, RefreshCw, Search, SlidersHorizontal, Star } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
-import { ASSIGNING_UNIT, STATUS, STEPS, canSelfEvaluate, MOCK_CURRENT_PERFORMER, rating, totalScore, type Step } from "@/lib/evaluation";
+import { ASSIGNING_UNIT, STATUS, STEPS, canSelfEvaluate, mockPerformerFor, managerEvaluationTotal, rating, totalScore, type Step } from "@/lib/evaluation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CreateEvaluationDialog } from "@/components/CreateEvaluationDialog";
@@ -91,7 +91,7 @@ function Index() {
             <tbody>
               {rows.length === 0 && <tr><td colSpan={11} className="py-10 text-center text-muted-foreground">Không có phiếu đánh giá phù hợp</td></tr>}
               {rows.map((e) => {
-                const mgr = e.criteria[0]?.manager !== undefined ? totalScore(e.criteria, "manager") : null;
+                const mgr = managerEvaluationTotal(e);
                 return (
                   <tr key={e.id} className="border-b hover:bg-muted/40">
                     <td className="px-3 py-4 text-muted-foreground">{e.id}</td>
@@ -106,7 +106,7 @@ function Index() {
                     <td className="px-3 py-4"><StatusPill tone={STATUS[e.step].tone}>{STATUS[e.step].label}</StatusPill></td>
                     <td className="px-3 py-4">
                       <div className="flex gap-3 text-muted-foreground">
-                        {canSelfEvaluate(e, MOCK_CURRENT_PERFORMER) && <Button asChild variant="ghost" size="icon"><Link to="/danh-gia/$id" params={{ id: e.id }} title="Tự đánh giá" aria-label={`Tự đánh giá ${e.id}`}><Star /></Link></Button>}
+                        {canSelfEvaluate(e, mockPerformerFor(e)) && <Button asChild variant="ghost" size="icon"><Link to="/danh-gia/$id" params={{ id: e.id }} title="Tự đánh giá" aria-label={`Tự đánh giá ${e.id}`}><Star /></Link></Button>}
                         <Link to="/danh-gia/$id" params={{ id: e.id }} title="Xem chi tiết"><Eye className="h-4 w-4 hover:text-primary" /></Link>
                       </div>
                     </td>
