@@ -3,6 +3,13 @@ export type Step = "self" | "office" | "cqtt" | "council" | "ceo" | "done";
 export const ASSIGNING_UNIT = { name: "Tập đoàn Công nghệ - Viễn thông Quân đội", label: "Tập đoàn" };
 export const MOCK_CURRENT_PERFORMER = "Đinh Ngọc Tuấn";
 
+/** Preview the performer's role on pending self-evaluations; not real authentication. */
+export const mockPerformerFor = (evaluation: Evaluation) => evaluation.step === "self" ? evaluation.owner : MOCK_CURRENT_PERFORMER;
+
+export function managerEvaluationTotal(evaluation: Evaluation, criteria = evaluation.criteria) {
+  return evaluation.step === "self" || !criteria.some((item) => item.manager !== undefined) ? null : totalScore(criteria, "manager");
+}
+
 /** Mockup availability only; not authentication or server authorization. */
 export function canSelfEvaluate(evaluation: Evaluation, performer: string) {
   return evaluation.owner === performer;

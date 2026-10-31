@@ -11,7 +11,8 @@
 
 - Keep mockup evaluations in the root EvaluationProvider's React state so newly created records remain available across list and detail navigation without persistent storage or server mutations.
 - Treat evaluation owner as the work performer and unit as the performing unit; shared assigning-unit metadata keeps list labels consistent without duplicating records.
-- Gate mockup self-score edits by the shared mock performer identity and save them through EvaluationProvider; this demonstrates ownership without claiming real authentication or authorization.
+- Resolve the preview performer through mockPerformerFor on pending self-evaluations and use the same owner gate in list, detail, and EvaluationProvider; this previews the performer's workflow without claiming authentication.
+- Preserve missing manager scores instead of copying self scores; use managerEvaluationTotal for consistent pending-state totals across list and detail.
 - Keep the creation form in CreateEvaluationDialog and reuse the shared design-system controls to preserve the existing vOffice presentation.
 - Prebundle the creation form's Radix and variant dependencies in Vite so late optimization does not replace the browser's React dependency graph during editing.
 - Preserve task-owned criterion dates when saving evaluation descriptions; evaluation forms display these values without editing them so task data remains the source of truth.
