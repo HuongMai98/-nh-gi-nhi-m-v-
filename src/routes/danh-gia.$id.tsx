@@ -41,29 +41,31 @@ function Detail() {
 }
 
 function EvaluationDetail({ ev }: { ev: Evaluation }) {
-  const { saveSelfEvaluation } = useEvaluations();
+  const { saveSelfEvaluation, saveCriteriaDetails } = useEvaluations();
   const canSelf = canSelfEvaluate(ev, MOCK_CURRENT_PERFORMER);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState("");
   const [items, setItems] = useState(ev.criteria.map((c) => ({ ...c, manager: c.manager ?? c.self })));
   const stepIdx = STEPS.findIndex((s) => s.key === ev.step);
   const selfT = totalScore(items, "self");
   const mgrT = totalScore(items, "manager");
   const r = rating(mgrT);
   const setScore = (i: number, v: number) => setItems((s) => s.map((c, j) => (j === i ? { ...c, manager: v } : c)));
-  const setSelfScore = (i: number, v: number) => { setSaved(false); setItems((s) => s.map((c, j) => j === i ? { ...c, self: v } : c)); };
+  const setSelfScore = (i: number, v: number) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, self: v } : c)); };
+  const setField = (i: number, f: "kpi" | "method" | "unit" | "startDate" | "endDate" | "result", v: string) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, [f]: v } : c)); };
 
   return (
     <AppShell
       crumbs={<><Link to="/" className="hover:text-foreground">Đánh giá</Link><span>›</span><span>{ev.id}</span></>}
       title={`Phiếu đánh giá – ${ev.unit}`}
       actions={<>
-        {canSelf && <Button onClick={() => { saveSelfEvaluation(ev.id, items); setSaved(true); }}><Save />Lưu tự đánh giá</Button>}
+        <Button variant="outline" onClick={() => { saveCriteriaDetails(ev.id, items); setSaved("Đã lưu thông tin phiếu"); }}><Save />Lưu thông tin</Button>
+        {canSelf && <Button onClick={() => { saveCriteriaDetails(ev.id, items); saveSelfEvaluation(ev.id, items); setSaved("Đã lưu tự đánh giá"); }}><Save />Lưu tự đánh giá</Button>}
         <button className="flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm"><Download className="h-4 w-4" />Xuất phiếu</button>
         <button className="flex items-center gap-1.5 rounded-lg border border-primary px-3 py-2.5 text-sm text-primary"><Undo2 className="h-4 w-4" />Yêu cầu điều chỉnh</button>
         <button className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Send className="h-4 w-4" />Chuyển bước tiếp</button>
       </>}
     >
-      {saved && <p role="status" className="mb-4 text-sm text-success">Đã lưu tự đánh giá</p>}
+      {saved && <p role="status" className="mb-4 text-sm text-success">{saved}</p>}
       <ol className="mb-5 flex rounded-lg border p-4">
         {STEPS.map((s, i) => (
           <li key={s.key} className="flex flex-1 items-center gap-3">
@@ -89,26 +91,31 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
           </div>
 
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[1700px] text-sm">
               <thead className="bg-muted text-xs">
                 <tr>
-                  <th rowSpan={2} className="px-2 py-2 text-left font-medium">Mục tiêu / KPI</th>
+                  <th rowSpan={2} className="px-2 py-2 text-left font-medium">Mục tiêu nhiệm vụ/công việc</th>
+                  <th rowSpan={2} className="px-2 text-left font-medium">Chỉ số đo lường KPI</th>
+                  <th rowSpan={2} className="px-2 text-left font-medium">Phương pháp đo</th>
+                  <th rowSpan={2} className="px-2 text-left font-medium">Đơn vị đo</th>
                   <th rowSpan={2} className="px-2 font-medium">Tỷ trọng</th>
-                  <th colSpan={3} className="border-b px-2 py-1.5 font-medium">Chỉ tiêu</th>
-                  <th rowSpan={2} className="px-2 font-medium">Kết quả</th>
-                  <th rowSpan={2} className="px-2 font-medium">Tự ĐG</th>
-                  <th rowSpan={2} className="px-2 font-medium text-primary">CQTT chấm (1–5)</th>
+                  <th colSpan={3} className="border-b px-2 py-1.5 font-medium">Các mức chỉ tiêu</th>
+                  <th rowSpan={2} className="px-2 font-medium">Ngày bắt đầu</th>
+                  <th rowSpan={2} className="px-2 font-medium">Ngày hoàn thành</th>
+                  <th rowSpan={2} className="px-2 text-left font-medium">Kết quả thực hiện</th>
+                  <th rowSpan={2} className="px-2 font-medium">CBNV tự ĐG</th>
+                  <th rowSpan={2} className="px-2 font-medium text-primary">QLTT đánh giá (1–5)</th>
                 </tr>
                 <tr>{["T", "B", "S"].map((h) => <th key={h} className="px-2 py-1.5 font-medium text-muted-foreground">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {GROUPS.map(([g, label]) => (
-                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={setScore} setSelfScore={canSelf ? setSelfScore : undefined} />
+                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={setScore} setSelfScore={canSelf ? setSelfScore : undefined} setField={setField} />
                 ))}
                 <tr className="bg-muted/60 font-semibold">
-                  <td className="px-2 py-3">Tổng điểm (Σ Tỷ trọng × Điểm)</td>
+                  <td colSpan={4} className="px-2 py-3">Tổng điểm (Σ Tỷ trọng × Điểm)</td>
                   <td className="text-center">{Math.round(items.reduce((a, c) => a + c.weight, 0) * 100)}%</td>
-                  <td colSpan={4} />
+                  <td colSpan={6} />
                   <td className="text-center">{selfT.toFixed(2)}</td>
                   <td className="text-center text-primary">{mgrT.toFixed(2)}</td>
                 </tr>
@@ -147,18 +154,32 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
   );
 }
 
-function Group({ label, rows, setScore, setSelfScore }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void; setSelfScore?: ((i: number, v: number) => void) | undefined }) {
+type Field = "kpi" | "method" | "unit" | "startDate" | "endDate" | "result";
+const cell = "h-8 w-full rounded-md border border-input bg-card px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring";
+
+function Group({ label, rows, setScore, setSelfScore, setField }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void; setSelfScore?: ((i: number, v: number) => void) | undefined; setField: (i: number, f: Field, v: string) => void }) {
+  const text = (c: Criterion, i: number, f: Field, name: string, w: string, ph = "") => (
+    <td className="px-1 py-2"><input aria-label={`${name} mục tiêu ${i + 1}`} value={c[f] ?? ""} placeholder={ph} onChange={(e) => setField(i, f, e.target.value)} className={cn(cell, w)} /></td>
+  );
+  const date = (c: Criterion, i: number, f: Field, name: string) => (
+    <td className="px-1 py-2"><input type="date" aria-label={`${name} mục tiêu ${i + 1}`} value={c[f] ?? ""} onChange={(e) => setField(i, f, e.target.value)} className={cn(cell, "w-36")} /></td>
+  );
   return (
     <>
-      <tr className="bg-accent/50"><td colSpan={8} className="px-2 py-2 text-xs font-semibold text-accent-foreground">{label}</td></tr>
+      <tr className="bg-accent/50"><td colSpan={14} className="px-2 py-2 text-xs font-semibold text-accent-foreground">{label}</td></tr>
       {rows.map(([c, i]) => (
-        <tr key={i} className="border-t">
-          <td className="px-2 py-3"><div className="font-medium">{c.goal}</div><div className="text-xs text-muted-foreground">{c.kpi} ({c.unit})</div></td>
+        <tr key={i} className="border-t align-middle">
+          <td className="min-w-[220px] px-2 py-3 font-medium">{c.goal}</td>
+          {text(c, i, "kpi", "Chỉ số đo lường KPI", "min-w-[180px]")}
+          {text(c, i, "method", "Phương pháp đo", "min-w-[180px]", "Công thức / cách tính")}
+          {text(c, i, "unit", "Đơn vị đo", "w-24", "%, số lượng…")}
           <td className="text-center">{Math.round(c.weight * 100)}%</td>
           <td className="text-center text-muted-foreground">{c.target.t}</td>
           <td className="text-center text-muted-foreground">{c.target.b}</td>
           <td className="text-center text-muted-foreground">{c.target.s}</td>
-          <td className="text-center">{c.result}</td>
+          {date(c, i, "startDate", "Ngày bắt đầu")}
+          {date(c, i, "endDate", "Ngày hoàn thành")}
+          {text(c, i, "result", "Kết quả thực hiện", "min-w-[180px]", "Nhập kết quả")}
           <td className="px-2 text-center">{setSelfScore ? <select aria-label={`Tự đánh giá mục tiêu ${i + 1}`} value={c.self} onChange={(event) => setSelfScore(i, Number(event.target.value))} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value={0}>—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.self}</td>
           <td className="px-2 text-center">
             <div className="inline-flex gap-0.5">
