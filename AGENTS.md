@@ -14,3 +14,4 @@
 - Gate mockup self-score edits by the shared mock performer identity and save them through EvaluationProvider; this demonstrates ownership without claiming real authentication or authorization.
 - Keep the creation form in CreateEvaluationDialog and reuse the shared design-system controls to preserve the existing vOffice presentation.
 - Prebundle the creation form's Radix and variant dependencies in Vite so late optimization does not replace the browser's React dependency graph during editing.
+- Preserve task-owned criterion dates when saving evaluation descriptions; evaluation forms display these values without editing them so task data remains the source of truth.
