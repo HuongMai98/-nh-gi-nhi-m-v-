@@ -15,9 +15,9 @@ type EvaluationState = {
 
 // Preserve identity even when this module itself is replaced during Vite HMR.
 // The cache is module-local HMR data, never a global user-state store.
-const previousContext = import.meta.hot?.data.evaluationContext as Context<EvaluationState | null> | undefined;
+const previousContext = import.meta.hot?.data?.evaluationContext as Context<EvaluationState | null> | undefined;
 export const EvaluationContext = previousContext ?? createContext<EvaluationState | null>(null);
-if (import.meta.hot) {
+if (import.meta.hot?.data) {
   import.meta.hot.data.evaluationContext = EvaluationContext;
 }
 
