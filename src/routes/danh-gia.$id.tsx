@@ -1,8 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
-import { Check, Download, MessageSquare, Send, Undo2 } from "lucide-react";
+import { Check, Download, MessageSquare, Save, Send, Undo2 } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
-import { STATUS, STEPS, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
+import { STATUS, STEPS, canSelfEvaluate, MOCK_CURRENT_PERFORMER, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useEvaluations } from "@/components/EvaluationProvider";
 import type { Evaluation } from "@/lib/evaluation";
@@ -40,24 +41,29 @@ function Detail() {
 }
 
 function EvaluationDetail({ ev }: { ev: Evaluation }) {
+  const { saveSelfEvaluation } = useEvaluations();
+  const canSelf = canSelfEvaluate(ev, MOCK_CURRENT_PERFORMER);
+  const [saved, setSaved] = useState(false);
   const [items, setItems] = useState(ev.criteria.map((c) => ({ ...c, manager: c.manager ?? c.self })));
   const stepIdx = STEPS.findIndex((s) => s.key === ev.step);
   const selfT = totalScore(items, "self");
   const mgrT = totalScore(items, "manager");
   const r = rating(mgrT);
   const setScore = (i: number, v: number) => setItems((s) => s.map((c, j) => (j === i ? { ...c, manager: v } : c)));
+  const setSelfScore = (i: number, v: number) => { setSaved(false); setItems((s) => s.map((c, j) => j === i ? { ...c, self: v } : c)); };
 
   return (
     <AppShell
       crumbs={<><Link to="/" className="hover:text-foreground">Đánh giá</Link><span>›</span><span>{ev.id}</span></>}
       title={`Phiếu đánh giá – ${ev.unit}`}
       actions={<>
+        {canSelf && <Button onClick={() => { saveSelfEvaluation(ev.id, items); setSaved(true); }}><Save />Lưu tự đánh giá</Button>}
         <button className="flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm"><Download className="h-4 w-4" />Xuất phiếu</button>
         <button className="flex items-center gap-1.5 rounded-lg border border-primary px-3 py-2.5 text-sm text-primary"><Undo2 className="h-4 w-4" />Yêu cầu điều chỉnh</button>
         <button className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Send className="h-4 w-4" />Chuyển bước tiếp</button>
       </>}
     >
-      {/* Stepper */}
+      {saved && <p role="status" className="mb-4 text-sm text-success">Đã lưu tự đánh giá</p>}
       <ol className="mb-5 flex rounded-lg border p-4">
         {STEPS.map((s, i) => (
           <li key={s.key} className="flex flex-1 items-center gap-3">
@@ -77,7 +83,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
       <div className="grid grid-cols-[1fr_300px] gap-5">
         <div className="min-w-0">
           <div className="mb-4 grid grid-cols-4 gap-4 rounded-lg bg-muted/60 p-4 text-sm">
-            {[["Kỳ đánh giá", ev.period], ["Khối", ev.block], ["Đầu mối", ev.owner], ["Trạng thái", <StatusPill key="s" tone={STATUS[ev.step].tone}>{STATUS[ev.step].label}</StatusPill>]].map(([k, v], i) => (
+            {[["Kỳ đánh giá", ev.period], ["Khối", ev.block], ["Người thực hiện", ev.owner], ["Trạng thái", <StatusPill key="s" tone={STATUS[ev.step].tone}>{STATUS[ev.step].label}</StatusPill>]].map(([k, v], i) => (
               <div key={i}><div className="text-xs text-muted-foreground">{k}</div><div className="mt-1 font-medium">{v}</div></div>
             ))}
           </div>
@@ -97,7 +103,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
               </thead>
               <tbody>
                 {GROUPS.map(([g, label]) => (
-                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={setScore} />
+                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={setScore} setSelfScore={canSelf ? setSelfScore : undefined} />
                 ))}
                 <tr className="bg-muted/60 font-semibold">
                   <td className="px-2 py-3">Tổng điểm (Σ Tỷ trọng × Điểm)</td>
@@ -141,7 +147,7 @@ function EvaluationDetail({ ev }: { ev: Evaluation }) {
   );
 }
 
-function Group({ label, rows, setScore }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void }) {
+function Group({ label, rows, setScore, setSelfScore }: { label: string; rows: (readonly [Criterion, number])[]; setScore: (i: number, v: number) => void; setSelfScore?: (i: number, v: number) => void }) {
   return (
     <>
       <tr className="bg-accent/50"><td colSpan={8} className="px-2 py-2 text-xs font-semibold text-accent-foreground">{label}</td></tr>
@@ -153,7 +159,7 @@ function Group({ label, rows, setScore }: { label: string; rows: (readonly [Crit
           <td className="text-center text-muted-foreground">{c.target.b}</td>
           <td className="text-center text-muted-foreground">{c.target.s}</td>
           <td className="text-center">{c.result}</td>
-          <td className="text-center">{c.self}</td>
+          <td className="px-2 text-center">{setSelfScore ? <select aria-label={`Tự đánh giá mục tiêu ${i + 1}`} value={c.self} onChange={(event) => setSelfScore(i, Number(event.target.value))} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value={0}>—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.self}</td>
           <td className="px-2 text-center">
             <div className="inline-flex gap-0.5">
               {[1, 2, 3, 4, 5].map((n) => (

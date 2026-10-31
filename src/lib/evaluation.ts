@@ -1,7 +1,15 @@
 export type Step = "self" | "office" | "cqtt" | "council" | "ceo" | "done";
 
+export const ASSIGNING_UNIT = { name: "Tập đoàn Công nghệ - Viễn thông Quân đội", label: "Tập đoàn" };
+export const MOCK_CURRENT_PERFORMER = "Đinh Ngọc Tuấn";
+
+/** Mockup availability only; not authentication or server authorization. */
+export function canSelfEvaluate(evaluation: Evaluation, performer: string) {
+  return evaluation.owner === performer;
+}
+
 export const STEPS: { key: Step; label: string; actor: string }[] = [
-  { key: "self", label: "Tự đánh giá", actor: "CQĐV" },
+  { key: "self", label: "Tự đánh giá", actor: "Người thực hiện" },
   { key: "office", label: "Tổng hợp KQ", actor: "Văn phòng / Ban CL" },
   { key: "cqtt", label: "Rà soát, chấm điểm", actor: "CQTT" },
   { key: "council", label: "Chấm điểm, tính Ki", actor: "Hội đồng" },

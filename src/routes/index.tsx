@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { BarChart3, Eye, KanbanSquare, List, Plus, RefreshCw, Search, SlidersHorizontal, Star } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
-import { EVALUATIONS, STATUS, STEPS, rating, totalScore, type Step } from "@/lib/evaluation";
+import { ASSIGNING_UNIT, STATUS, STEPS, canSelfEvaluate, MOCK_CURRENT_PERFORMER, rating, totalScore, type Step } from "@/lib/evaluation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CreateEvaluationDialog } from "@/components/CreateEvaluationDialog";
@@ -31,7 +31,7 @@ function Index() {
   const [block, setBlock] = useState<"all" | "Khối Cơ quan" | "Khối Đơn vị">("all");
   const [q, setQ] = useState("");
   const rows = useMemo(
-    () => evaluations.filter((e) => e.period === period && filter.has(e.step) && (block === "all" || e.block === block) && e.unit.toLowerCase().includes(q.toLowerCase())),
+    () => evaluations.filter((e) => e.period === period && filter.has(e.step) && (block === "all" || e.block === block) && `${e.unit} ${e.owner} ${ASSIGNING_UNIT.name}`.toLowerCase().includes(q.toLowerCase())),
     [evaluations, period, filter, block, q],
   );
   const toggle = (k: Step) => setFilter((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
@@ -71,10 +71,10 @@ function Index() {
         </aside>
 
         <div className="min-w-0 flex-1">
-          <div className="mb-3 flex items-center gap-3">
-            <div className="flex w-80 items-center gap-2 rounded-md border border-primary/30 px-3 py-2">
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 w-80 items-center gap-2 rounded-md border border-primary/30 px-3 py-2">
               <Search className="h-4 w-4 text-muted-foreground" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tên cơ quan / đơn vị" className="flex-1 bg-transparent text-sm outline-none" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Người thực hiện / Đơn vị" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
             </div>
             <button className="rounded-md border p-2"><SlidersHorizontal className="h-4 w-4 text-muted-foreground" /></button>
             <div className="ml-auto flex rounded-lg bg-muted p-1 text-sm">
@@ -84,18 +84,20 @@ function Index() {
             </div>
           </div>
 
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full min-w-[1200px] text-sm">
             <thead className="bg-muted text-left text-xs font-medium text-foreground">
-              <tr>{["Mã phiếu", "Cơ quan / Đơn vị", "Khối", "Hạn đánh giá", "Tự ĐG", "QLTT ĐG", "Xếp loại", "Trạng thái", "Thao tác"].map((h) => <th key={h} className="px-3 py-3 font-medium">{h}</th>)}</tr>
+              <tr>{["Mã phiếu", "Người thực hiện", "Đơn vị giao", "Đơn vị thực hiện", "Khối", "Hạn đánh giá", "Tự ĐG", "QLTT ĐG", "Xếp loại", "Trạng thái", "Thao tác"].map((h) => <th key={h} className="px-3 py-3 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={9} className="py-10 text-center text-muted-foreground">Không có phiếu đánh giá phù hợp</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={11} className="py-10 text-center text-muted-foreground">Không có phiếu đánh giá phù hợp</td></tr>}
               {rows.map((e) => {
                 const mgr = e.criteria[0]?.manager !== undefined ? totalScore(e.criteria, "manager") : null;
                 return (
                   <tr key={e.id} className="border-b hover:bg-muted/40">
                     <td className="px-3 py-4 text-muted-foreground">{e.id}</td>
-                    <td className="px-3 py-4"><Link to="/danh-gia/$id" params={{ id: e.id }} className="font-medium hover:text-primary">{e.unit}</Link><div className="text-xs text-muted-foreground">{e.owner}</div></td>
+                    <td className="px-3 py-4"><Link to="/danh-gia/$id" params={{ id: e.id }} className="font-medium hover:text-primary">{e.owner}</Link></td>
+                    <td className="px-3 py-4" title={ASSIGNING_UNIT.name}>{ASSIGNING_UNIT.label}</td>
+                    <td className="max-w-64 px-3 py-4"><Link to="/danh-gia/$id" params={{ id: e.id }} className="hover:text-primary">{e.unit}</Link></td>
                     <td className="px-3 py-4">{e.block}</td>
                     <td className="px-3 py-4">{e.deadline}</td>
                     <td className="px-3 py-4 font-medium">{totalScore(e.criteria, "self").toFixed(2)}</td>
@@ -104,7 +106,7 @@ function Index() {
                     <td className="px-3 py-4"><StatusPill tone={STATUS[e.step].tone}>{STATUS[e.step].label}</StatusPill></td>
                     <td className="px-3 py-4">
                       <div className="flex gap-3 text-muted-foreground">
-                        <Link to="/danh-gia/$id" params={{ id: e.id }} title="Xem / chấm điểm"><Star className="h-4 w-4 hover:text-primary" /></Link>
+                        {canSelfEvaluate(e, MOCK_CURRENT_PERFORMER) && <Button asChild variant="ghost" size="icon"><Link to="/danh-gia/$id" params={{ id: e.id }} title="Tự đánh giá" aria-label={`Tự đánh giá ${e.id}`}><Star /></Link></Button>}
                         <Link to="/danh-gia/$id" params={{ id: e.id }} title="Xem chi tiết"><Eye className="h-4 w-4 hover:text-primary" /></Link>
                       </div>
                     </td>
@@ -112,7 +114,7 @@ function Index() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         </div>
       </div>
     </AppShell>

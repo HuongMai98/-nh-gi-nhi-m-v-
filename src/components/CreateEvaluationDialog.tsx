@@ -51,11 +51,11 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated }: { open
           <section>
             <h2 className="mb-4 text-sm font-semibold">Thông tin đánh giá</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="space-y-2 text-sm">Cơ quan / Đơn vị <span className="text-primary">*</span><Input autoFocus required value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="Nhập tên cơ quan / đơn vị" /></label>
+              <label className="space-y-2 text-sm">Đơn vị thực hiện <span className="text-primary">*</span><Input autoFocus required value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="Nhập tên đơn vị thực hiện" /></label>
               <label className="space-y-2 text-sm">Khối <span className="text-primary">*</span><select className={selectClass} value={block} onChange={(event) => setBlock(event.target.value as Evaluation["block"])}><option>Khối Cơ quan</option><option>Khối Đơn vị</option></select></label>
               <label className="space-y-2 text-sm">Kỳ đánh giá <span className="text-primary">*</span><div className="flex gap-2"><select aria-label="Quý đánh giá" className={selectClass} value={quarter} onChange={(event) => setQuarter(event.target.value)}>{["I", "II", "III", "IV"].map((q) => <option key={q} value={q}>Quý {q}</option>)}</select><Input aria-label="Năm đánh giá" required type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} /></div></label>
               <label className="space-y-2 text-sm">Hạn đánh giá <span className="text-primary">*</span><Input required type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
-              <label className="space-y-2 text-sm sm:col-span-2">Đầu mối phụ trách <span className="text-primary">*</span><Input required value={owner} onChange={(event) => setOwner(event.target.value)} placeholder="Nhập họ và tên" /></label>
+              <label className="space-y-2 text-sm sm:col-span-2">Người thực hiện <span className="text-primary">*</span><Input required value={owner} onChange={(event) => setOwner(event.target.value)} placeholder="Nhập họ và tên" /></label>
             </div>
           </section>
           <section className="border-t pt-5">

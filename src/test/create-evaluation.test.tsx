@@ -7,7 +7,7 @@ describe("create evaluation", () => {
   it("creates a self-evaluation with the entered unit, deadline and criteria", () => {
     const onCreated = vi.fn();
     render(<EvaluationProvider><CreateEvaluationDialog open onOpenChange={() => {}} onCreated={onCreated} /></EvaluationProvider>);
-    fireEvent.change(screen.getByPlaceholderText("Nhập tên cơ quan / đơn vị"), { target: { value: "Ban Kiểm thử" } });
+    fireEvent.change(screen.getByPlaceholderText("Nhập tên đơn vị thực hiện"), { target: { value: "Ban Kiểm thử" } });
     fireEvent.change(screen.getByPlaceholderText("Nhập họ và tên"), { target: { value: "Nguyễn Minh Anh" } });
     fireEvent.change(screen.getByLabelText(/Hạn đánh giá/), { target: { value: "2026-11-20" } });
     fireEvent.change(screen.getByPlaceholderText("Nhập mục tiêu nhiệm vụ"), { target: { value: "Hoàn thành báo cáo" } });

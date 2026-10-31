@@ -10,5 +10,7 @@
 <!-- LOVABLE:END -->
 
 - Keep mockup evaluations in the root EvaluationProvider's React state so newly created records remain available across list and detail navigation without persistent storage or server mutations.
+- Treat evaluation owner as the work performer and unit as the performing unit; shared assigning-unit metadata keeps list labels consistent without duplicating records.
+- Gate mockup self-score edits by the shared mock performer identity and save them through EvaluationProvider; this demonstrates ownership without claiming real authentication or authorization.
 - Keep the creation form in CreateEvaluationDialog and reuse the shared design-system controls to preserve the existing vOffice presentation.
 - Prebundle the creation form's Radix and variant dependencies in Vite so late optimization does not replace the browser's React dependency graph during editing.
