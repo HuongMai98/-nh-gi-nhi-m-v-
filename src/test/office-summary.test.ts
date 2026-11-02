@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVALUATIONS, type Evaluation } from "@/lib/evaluation";
-import { officeSubmissionSummary } from "@/lib/office-filter";
+import { officeSubmissionSummary, officeUnassessedEvaluations } from "@/lib/office-filter";
 
 const base = EVALUATIONS[0];
 if (!base) throw new Error("Expected a sample evaluation");
@@ -13,18 +13,24 @@ const records: Evaluation[] = [
 ];
 
 describe("Office self-evaluation submission coverage", () => {
-  it("counts submitted evaluations at office and subsequent stages over all required evaluations", () => {
-    expect(officeSubmissionSummary(records, "Quý III/2026", "all")).toEqual({ submitted: 3, total: 4 });
+  it("counts only pending self-evaluations over all required evaluations", () => {
+    expect(officeSubmissionSummary(records, "Quý III/2026", "all")).toEqual({ unassessed: 1, total: 4 });
   });
   it("scopes the totals to the selected period and block", () => {
-    expect(officeSubmissionSummary(records, "Quý III/2026", "Khối Cơ quan")).toEqual({ submitted: 1, total: 2 });
-    expect(officeSubmissionSummary(records, "Quý III/2026", "Khối Đơn vị")).toEqual({ submitted: 2, total: 2 });
-    expect(officeSubmissionSummary(records, "Quý II/2026", "all")).toEqual({ submitted: 1, total: 1 });
+    expect(officeSubmissionSummary(records, "Quý III/2026", "Khối Cơ quan")).toEqual({ unassessed: 1, total: 2 });
+    expect(officeSubmissionSummary(records, "Quý III/2026", "Khối Đơn vị")).toEqual({ unassessed: 0, total: 2 });
+    expect(officeSubmissionSummary(records, "Quý II/2026", "all")).toEqual({ unassessed: 0, total: 1 });
   });
   it("scopes to a selected performing unit", () => {
-    expect(officeSubmissionSummary(records, "Quý III/2026", "all", "Văn phòng")).toEqual({ submitted: 1, total: 2 });
+    expect(officeSubmissionSummary(records, "Quý III/2026", "all", "Văn phòng")).toEqual({ unassessed: 1, total: 2 });
   });
   it("returns zero counts for an empty scope", () => {
-    expect(officeSubmissionSummary(records, "Quý I/2026", "all")).toEqual({ submitted: 0, total: 0 });
+    expect(officeSubmissionSummary(records, "Quý I/2026", "all")).toEqual({ unassessed: 0, total: 0 });
+  });
+  it("lists exactly the unassessed employees in the counter's scope", () => {
+    const scope = officeUnassessedEvaluations(records, "Quý III/2026", "Khối Cơ quan", "Văn phòng");
+    expect(scope.map((e) => e.id)).toEqual(["self"]);
+    expect(scope.length).toBe(officeSubmissionSummary(records, "Quý III/2026", "Khối Cơ quan", "Văn phòng").unassessed);
+    expect(officeUnassessedEvaluations(records, "Quý III/2026", "Khối Đơn vị")).toEqual([]);
   });
 });
