@@ -1,25 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { EvaluationProvider } from "@/components/EvaluationProvider";
 import { CreateEvaluationDialog } from "@/components/CreateEvaluationDialog";
-
-describe("create evaluation", () => {
-  it("creates a self-evaluation with the entered unit, deadline and criteria", () => {
-    const onCreated = vi.fn();
-    render(<EvaluationProvider><CreateEvaluationDialog open onOpenChange={() => {}} onCreated={onCreated} /></EvaluationProvider>);
-    fireEvent.change(screen.getByPlaceholderText("Nhập tên đơn vị thực hiện"), { target: { value: "Ban Kiểm thử" } });
-    fireEvent.change(screen.getByPlaceholderText("Nhập họ và tên"), { target: { value: "Nguyễn Minh Anh" } });
-    fireEvent.change(screen.getByLabelText(/Hạn đánh giá/), { target: { value: "2026-11-20" } });
-    fireEvent.change(screen.getByPlaceholderText("Nhập mục tiêu nhiệm vụ"), { target: { value: "Hoàn thành báo cáo" } });
-    fireEvent.change(screen.getByPlaceholderText("Nhập chỉ số đo lường"), { target: { value: "Số báo cáo" } });
-    fireEvent.change(screen.getByLabelText(/Tỷ trọng/), { target: { value: "80" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Tạo đánh giá$/ }));
-    expect(onCreated).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Tỷ trọng/), { target: { value: "100" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Tạo đánh giá$/ }));
-    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({
-      unit: "Ban Kiểm thử", owner: "Nguyễn Minh Anh", deadline: "20/11/2026", period: "Quý III/2026", step: "self",
-      criteria: [expect.objectContaining({ goal: "Hoàn thành báo cáo", kpi: "Số báo cáo", weight: 1, self: 0 })],
-    }));
-  });
+import { CURRENT_USER } from "@/lib/users";
+it("saves an incomplete self-score draft with current user metadata", () => {
+  const onCreated = vi.fn();
+  render(<EvaluationProvider><CreateEvaluationDialog open onOpenChange={vi.fn()} onCreated={onCreated} /></EvaluationProvider>);
+  expect(screen.getByLabelText(/^Ngày đánh giá/)).toHaveValue(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  fireEvent.change(screen.getByLabelText(/Hạn đánh giá/), { target: { value: "2026-11-20" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lấy tất cả nhiệm vụ" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+  expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ owner: CURRENT_USER.name, unit: CURRENT_USER.unit, step: "self", employeeId: CURRENT_USER.employeeId, jobTitle: expect.any(String) }));
+});
+it("blocks incomplete sending and sends complete evaluation with actual sender history", () => {
+  const onCreated = vi.fn();
+  render(<EvaluationProvider><CreateEvaluationDialog open onOpenChange={vi.fn()} onCreated={onCreated} /></EvaluationProvider>);
+  fireEvent.change(screen.getByLabelText(/Hạn đánh giá/), { target: { value: "2026-11-20" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lấy tất cả nhiệm vụ" }));
+  fireEvent.click(screen.getByRole("button", { name: "Gửi đánh giá" }));
+  expect(onCreated).not.toHaveBeenCalled();
+  screen.getAllByRole("spinbutton", { name: /^Điểm tự đánh giá nhiệm vụ/ }).forEach((input) => fireEvent.change(input, { target: { value: "4" } }));
+  fireEvent.click(screen.getByRole("button", { name: "Gửi đánh giá" }));
+  expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ step: "office", history: expect.arrayContaining([expect.objectContaining({ actorName: CURRENT_USER.name, actorId: CURRENT_USER.employeeId })]) }));
 });

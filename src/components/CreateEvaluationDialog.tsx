@@ -1,87 +1,155 @@
-import { useState, type FormEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useState, useRef, type FormEvent } from "react";
+import { Plus, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEvaluations } from "@/components/evaluation-context";
-import type { Criterion, Evaluation } from "@/lib/evaluation";
+import { cqttTotal, totalScore, transition, type Criterion, type Evaluation } from "@/lib/evaluation";
 
+import { CURRENT_USER, USERS, sameUnitPerformers, canSubmitEvaluation, validateSelfSubmission, personalMetadata } from "@/lib/users";
+
+import { SOURCE_TASKS, completedTasks } from "@/lib/source-tasks";
+
+import { CreateEvaluationTable, type FormCriterion } from "@/components/CreateEvaluationTable";
 const blankCriterion = (): Criterion => ({ group: "A", goal: "", kpi: "", unit: "", weight: 1, target: { t: "", b: "", s: "" }, result: "", self: 0 });
 const selectClass = "h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring";
 
-export function CreateEvaluationDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (evaluation: Evaluation) => void }) {
-  const { evaluations, addEvaluation } = useEvaluations();
-  const [unit, setUnit] = useState("");
-  const [block, setBlock] = useState<Evaluation["block"]>("Khối Cơ quan");
-  const [owner, setOwner] = useState("");
-  const [quarter, setQuarter] = useState("III");
-  const [year, setYear] = useState("2026");
-  const [deadline, setDeadline] = useState("");
-  const [criteria, setCriteria] = useState<Criterion[]>([blankCriterion()]);
+export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing }: { existing?: Evaluation; open: boolean; onOpenChange: (open: boolean) => void; onCreated: (evaluation: Evaluation) => void }) {
+  const { evaluations, addEvaluation, replaceSelfEvaluation, updateEvaluation } = useEvaluations();
+  // Phiếu CQTT gửi điều chỉnh về: cập nhật tại đây, gửi phản hồi CQTT ở màn chi tiết.
+  const responding = existing?.step === "response";
+  const cqttScore = responding ? cqttTotal(existing!) : null;
+  const [responseNote, setResponseNote] = useState(existing?.responseNote ?? "");
+  const unit = existing?.unit ?? CURRENT_USER.unit;
+  const block = existing?.block ?? CURRENT_USER.block;
+  const [performerId, setPerformerId] = useState(existing?.employeeId ?? CURRENT_USER.employeeId);
+  const performers = existing ? USERS.filter((u) => u.employeeId === existing.employeeId) : sameUnitPerformers(USERS, CURRENT_USER);
+  const performer = performers.find((person) => person.employeeId === performerId);
+  const tasksFor = (group: Criterion["group"]) => completedTasks(SOURCE_TASKS, performerId, group);
+  const [quarter, setQuarter] = useState(existing?.period.split("/")[0]?.replace("Quý ", "") ?? "III");
+  const [year, setYear] = useState(existing?.period.split("/")[1] ?? "2026");
+  const [evaluationDate, setEvaluationDate] = useState(existing?.evaluationDate ?? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  const [deadline, setDeadline] = useState(existing?.deadline.split("/").reverse().join("-") ?? "");
+  const [criteria, setCriteriaState] = useState<FormCriterion[]>(existing ? existing.criteria.map((c) => ({ ...c, sourceTaskId: SOURCE_TASKS.find((t) => t.employeeId === existing.employeeId && t.criterion.group === c.group && t.criterion.goal === c.goal)?.id })) : [{ ...blankCriterion(), weight: 0.2 }, { ...blankCriterion(), group: "B-I", weight: 0 }, { ...blankCriterion(), group: "B-II", weight: 0 }]);
+  const submitIntent = useRef<"draft" | "send" | "accept">("draft");
   const [error, setError] = useState("");
+  const setCriteria = (change: FormCriterion[] | ((current: FormCriterion[]) => FormCriterion[])) => {
+    const next = typeof change === "function" ? change(criteria) : change;
+    if (next.filter((c) => c.group !== "A").reduce((sum, c) => sum + c.weight, 0) > 0.8 + 1e-8) {
+      setError("Tổng tỷ trọng nhóm B.I + B.II không được vượt 80%.");
+      return;
+    }
+    setError("");
+    setCriteriaState(next);
+  };
   const weight = Math.round(criteria.reduce((sum, item) => sum + item.weight, 0) * 10000) / 100;
-  const update = (index: number, changes: Partial<Criterion>) => setCriteria((current) => current.map((item, i) => i === index ? { ...item, ...changes } : item));
 
+  function reserve() {
+    if (!responseNote.trim()) { setError("Vui lòng nhập lý do bảo lưu tại mục Phản hồi CQTT."); return; }
+    const issue = updateEvaluation(existing!.id, { response: "Bảo lưu", responseNote: responseNote.trim() }, "respond");
+    if (issue) { setError(issue); return; }
+    onCreated(existing!);
+    onOpenChange(false);
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!unit.trim() || !owner.trim() || criteria.some((item) => !item.goal.trim() || !item.kpi.trim())) {
+    if (!unit.trim() || !performer || criteria.some((item) => !item.goal.trim() || !item.kpi.trim())) {
       setError("Vui lòng nhập đầy đủ các trường bắt buộc.");
       return;
     }
-    if (weight !== 100) { setError("Tổng tỷ trọng các mục tiêu phải bằng 100%."); return; }
+    if (criteria.some((item) => !tasksFor(item.group).some((task) => task.id === item.sourceTaskId))) { setError("Vui lòng chọn nhiệm vụ đã kết thúc hoặc đã đóng đúng nhóm của người thực hiện."); return; }
+    if (new Set(criteria.map((c) => c.sourceTaskId)).size !== criteria.length) { setError("Mỗi nhiệm vụ chỉ được chọn một lần."); return; }
+    const intent = submitIntent.current;
+    const send = intent === "send";
+    submitIntent.current = "draft";
+    if (responding) {
+      const accept = intent === "accept";
+      const updatedCriteria = criteria.map(({ sourceTaskId: _sourceTaskId, ...c }) => c);
+      const issue = accept
+        ? updateEvaluation(existing!.id, { criteria: updatedCriteria, response: "Tiếp thu", responseNote: responseNote.trim() }, "respond")
+        : updateEvaluation(existing!.id, { criteria: updatedCriteria, responseNote });
+      if (issue) { setError(issue); return; }
+      onCreated({ ...existing!, criteria: updatedCriteria });
+      onOpenChange(false);
+      return;
+    }
     const [y, m, d] = deadline.split("-");
     const period = `Quý ${quarter}/${year}`;
     const prefix = `DG-${year}-Q${["I", "II", "III", "IV"].indexOf(quarter) + 1}-`;
     let sequence = 1;
     while (evaluations.some((item) => item.id === `${prefix}${String(sequence).padStart(3, "0")}`)) sequence += 1;
     const evaluation: Evaluation = {
-      id: `${prefix}${String(sequence).padStart(3, "0")}`, unit: unit.trim(), block, owner: owner.trim(), period,
+      ...existing,
+      id: existing?.id ?? `${prefix}${String(sequence).padStart(3, "0")}`, unit: unit.trim(), block, owner: performer!.name, employeeId: performer!.employeeId, period,
+      ...personalMetadata(performerId),
+      evaluationDate,
       deadline: `${d}/${m}/${y}`, updated: new Date().toLocaleString("vi-VN"), step: "self", criteria,
     };
-    addEvaluation(evaluation);
-    onCreated(evaluation);
+    let created = evaluation;
+    if (send) {
+      if (!canSubmitEvaluation(evaluation, CURRENT_USER)) { setError("Chỉ người thực hiện hoặc người cùng đơn vị được gửi tổng hợp."); return; }
+      const issue = validateSelfSubmission(evaluation);
+      if (issue) { setError(issue); return; }
+      try { created = transition(evaluation, "performer", "submit", {}, evaluation.updated); }
+      catch (error) { setError(error instanceof Error ? error.message : "Không thể gửi tổng hợp."); return; }
+    }
+    created.history = [...(created.history ?? [])].map((entry) => ({ ...entry, actorName: CURRENT_USER.name, actorId: CURRENT_USER.employeeId }));
+    if (!send) created.history.push({ at: evaluation.updated, role: "performer", action: "Tạo phiếu nháp", note: "", before: "{}", after: JSON.stringify({ step: created.step }), actorName: CURRENT_USER.name, actorId: CURRENT_USER.employeeId });
+    if (existing) {
+      const issue = replaceSelfEvaluation(created);
+      if (issue) { setError(issue); return; }
+    } else addEvaluation(created);
+    onCreated(created);
     onOpenChange(false);
   }
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto bg-card p-0" aria-describedby={undefined}>
-      <DialogHeader className="border-b px-6 py-5 pr-12"><DialogTitle className="tracking-normal">Tạo đánh giá nhiệm vụ</DialogTitle></DialogHeader>
-      <form onSubmit={submit}>
-        <div className="space-y-6 px-6 py-5">
+    <DialogContent className="flex max-h-[95dvh] w-[calc(100%-2rem)] max-w-[1600px] flex-col overflow-hidden bg-card p-0" aria-describedby={undefined}>
+      <DialogHeader className="border-b px-6 py-5 pr-12"><DialogTitle className="tracking-normal">{existing ? "Cập nhật phiếu đánh giá" : "Tạo phiếu đánh giá"}</DialogTitle></DialogHeader>
+      <form onSubmit={submit} className="flex min-h-0 flex-col">
+        <div className="min-h-0 space-y-6 overflow-y-auto px-6 py-5">
           <section>
-            <h2 className="mb-4 text-sm font-semibold">Thông tin đánh giá</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="space-y-2 text-sm">Đơn vị thực hiện <span className="text-primary">*</span><Input autoFocus required value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="Nhập tên đơn vị thực hiện" /></label>
-              <label className="space-y-2 text-sm">Khối <span className="text-primary">*</span><select className={selectClass} value={block} onChange={(event) => setBlock(event.target.value as Evaluation["block"])}><option>Khối Cơ quan</option><option>Khối Đơn vị</option></select></label>
-              <label className="space-y-2 text-sm">Kỳ đánh giá <span className="text-primary">*</span><div className="flex gap-2"><select aria-label="Quý đánh giá" className={selectClass} value={quarter} onChange={(event) => setQuarter(event.target.value)}>{["I", "II", "III", "IV"].map((q) => <option key={q} value={q}>Quý {q}</option>)}</select><Input aria-label="Năm đánh giá" required type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} /></div></label>
-              <label className="space-y-2 text-sm">Hạn đánh giá <span className="text-primary">*</span><Input required type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
-              <label className="space-y-2 text-sm sm:col-span-2">Người thực hiện <span className="text-primary">*</span><Input required value={owner} onChange={(event) => setOwner(event.target.value)} placeholder="Nhập họ và tên" /></label>
+            <h2 className="mb-4 text-sm font-semibold">1. Thông tin chung</h2>
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <label className="space-y-1.5 text-sm">Người thực hiện <span className="text-primary">*</span><select disabled={!!existing} required className={selectClass} value={performerId} onChange={(event) => {
+                setPerformerId(event.target.value);
+                setCriteria((current) => current.map((item) => ({ ...blankCriterion(), group: item.group, weight: item.weight })));
+              }}><option value="">Chọn người thực hiện</option>{performers.map((person) => <option key={person.employeeId} value={person.employeeId}>{person.name} — {person.employeeId}</option>)}</select></label>
+                <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4 text-sm">{Object.entries({ employeeId: performer?.employeeId ?? "—", unit: performer?.unit ?? unit, ...personalMetadata(performerId) }).map(([key, value]) => <div key={key}><div className="text-xs text-muted-foreground">{key === "unit" ? "Đơn vị" : key === "employeeId" ? "Mã nhân viên" : key === "jobTitle" ? "Chức danh" : key === "location" ? "Địa điểm làm việc" : "Phiếu giao nhiệm vụ"}</div><div className="mt-1">{value}</div></div>)}</div>
+              </div>
+              <div className="grid gap-x-5 gap-y-4 md:grid-cols-2">
+                <label className="space-y-1.5 text-sm">Khối <span className="text-primary">*</span><Input className="bg-muted/40 shadow-none" readOnly value={block} /></label>
+                <div className="grid grid-cols-2 gap-2"><label className="space-y-1.5 text-sm">Kỳ đánh giá <span className="text-primary">*</span><select aria-label="Quý đánh giá" className={selectClass} value={quarter} onChange={(event) => setQuarter(event.target.value)}>{["I", "II", "III", "IV"].map((q) => <option key={q} value={q}>Quý {q}</option>)}</select></label><label className="space-y-1.5 text-sm">Năm <span className="text-primary">*</span><Input aria-label="Năm đánh giá" required type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} /></label></div>
+                <label className="space-y-1.5 text-sm">Ngày đánh giá <span className="text-primary">*</span><Input required type="date" value={evaluationDate} onChange={(event) => setEvaluationDate(event.target.value)} /></label>
+                <label className="space-y-1.5 text-sm">Hạn đánh giá <span className="text-primary">*</span><Input required type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
+              </div>
             </div>
           </section>
           <section className="border-t pt-5">
-            <div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Mục tiêu / KPI</h2><span className={weight === 100 ? "text-sm text-success" : "text-sm text-primary"}>Tổng tỷ trọng: {weight}%</span></div>
-            <div className="space-y-4">
-              {criteria.map((item, index) => <div key={index} className="rounded-lg border p-4">
-                <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-medium">Mục tiêu {index + 1}</h3><Button type="button" variant="ghost" size="icon" title="Xóa mục tiêu" aria-label={`Xóa mục tiêu ${index + 1}`} disabled={criteria.length === 1} onClick={() => setCriteria((current) => current.filter((_, i) => i !== index))}><Trash2 /></Button></div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="space-y-1 text-sm">Nhóm mục tiêu<select className={selectClass} value={item.group} onChange={(event) => update(index, { group: event.target.value as Criterion["group"] })}><option value="A">A. Nhiệm vụ trọng tâm</option><option value="B-I">B.I. Theo chức năng</option><option value="B-II">B.II. Kiểm soát ngành dọc</option></select></label>
-                  <label className="space-y-1 text-sm">Tỷ trọng (%) <span className="text-primary">*</span><Input required type="number" min="0.01" max="100" step="0.01" value={Math.round(item.weight * 10000) / 100} onChange={(event) => update(index, { weight: Number(event.target.value) / 100 })} /></label>
-                  <label className="space-y-1 text-sm sm:col-span-2">Mục tiêu <span className="text-primary">*</span><Input required value={item.goal} onChange={(event) => update(index, { goal: event.target.value })} placeholder="Nhập mục tiêu nhiệm vụ" /></label>
-                  <label className="space-y-1 text-sm">Chỉ số đo lường KPI <span className="text-primary">*</span><Input required value={item.kpi} onChange={(event) => update(index, { kpi: event.target.value })} placeholder="Nhập chỉ số đo lường" /></label>
-                  <label className="space-y-1 text-sm">Đơn vị đo<Input value={item.unit} onChange={(event) => update(index, { unit: event.target.value })} placeholder="$, số lượng, %, điểm…" /></label>
-                  <label className="space-y-1 text-sm sm:col-span-2">Phương pháp đo<Input value={item.method ?? ""} onChange={(event) => update(index, { method: event.target.value })} placeholder="Công thức hoặc mô tả cách tính" /></label>
-                  <div className="space-y-1 text-sm"><div>Ngày bắt đầu</div><div className="text-muted-foreground">{item.startDate ?? "—"}</div></div>
-                  <div className="space-y-1 text-sm"><div>Ngày hoàn thành</div><div className="text-muted-foreground">{item.endDate ?? "—"}</div></div>
-                  <label className="space-y-1 text-sm sm:col-span-2">Kết quả thực hiện<Input value={item.result} onChange={(event) => update(index, { result: event.target.value })} placeholder="Nhập kết quả (nếu có)" /></label>
-                  <div className="grid grid-cols-3 gap-3 sm:col-span-2">{(["t", "b", "s"] as const).map((key) => <label key={key} className="space-y-1 text-sm">Chỉ tiêu {key.toUpperCase()}<Input value={item.target[key]} onChange={(event) => update(index, { target: { ...item.target, [key]: event.target.value } })} /></label>)}</div>
-                </div>
-              </div>)}
-            </div>
-            <Button type="button" variant="outline" className="mt-3" onClick={() => setCriteria((current) => [...current, { ...blankCriterion(), weight: 0 }])}><Plus />Thêm mục tiêu</Button>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><h2 className="text-sm font-semibold">2. Đánh giá kết quả thực hiện nhiệm vụ, công việc</h2><span className={weight === 100 ? "text-sm text-success" : "text-sm text-primary"}>Trọng điểm: {Math.round(criteria.filter((c) => c.group === "A").reduce((sum, c) => sum + c.weight, 0) * 100)}% · Chức năng: {Math.round(criteria.filter((c) => c.group !== "A").reduce((sum, c) => sum + c.weight, 0) * 100)}% · Tổng: {weight}% · Tự đánh giá: {totalScore(criteria).toFixed(2)}/5</span></div>
+            <Button type="button" variant="outline" className="mb-4" onClick={() => setCriteria(SOURCE_TASKS.filter((task) => task.employeeId === performerId && (task.status === "Đã đóng" || task.status === "Đã kết thúc")).map((task) => ({ ...task.criterion, self: 0, council: undefined, sourceTaskId: task.id })))}>Lấy tất cả nhiệm vụ</Button>
+            <CreateEvaluationTable items={criteria} tasksFor={tasksFor} onChange={setCriteria} cqttScore={cqttScore} />
+            <Button type="button" variant="outline" className="mt-3" onClick={() => setCriteria((current) => [...current, { ...blankCriterion(), weight: 0 }])}><Plus />Thêm nhiệm vụ</Button>
           </section>
+          {responding && <section className="border-t pt-5" aria-label="Phản hồi CQTT">
+            <h2 className="mb-3 text-sm font-semibold">3. Phản hồi yêu cầu điều chỉnh của CQTT</h2>
+            <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <div><span className="font-medium">CQTT yêu cầu:</span> {existing!.note || "—"}</div>
+              <div className="mt-1"><span className="font-medium">Điểm CQTT:</span> {cqttScore?.toFixed(2) ?? "—"}</div>
+            </div>
+            <textarea aria-label="Ý kiến phản hồi CQTT" className="min-h-20 w-full rounded-md border bg-card p-3 text-sm" value={responseNote} onChange={(e) => setResponseNote(e.target.value)} placeholder="Nội dung tiếp thu hoặc lý do bảo lưu..." />
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              <li><span className="font-medium text-foreground">Tiếp thu & gửi CQTT:</span> lưu toàn bộ dữ liệu đã cập nhật ở bảng trên và gửi CQTT rà soát, chấm điểm lại.</li>
+              <li><span className="font-medium text-foreground">Bảo lưu:</span> giữ nguyên dữ liệu đã chấm trước khi CQTT trả về (bỏ qua chỉnh sửa trên bảng); CQTT ghi nhận và giữ nguyên điểm chấm. Bắt buộc nhập lý do.</li>
+            </ul>
+          </section>}
           {error && <p role="alert" className="text-sm text-primary">{error}</p>}
         </div>
-        <div className="flex justify-end gap-2 border-t px-6 py-4"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Hủy</Button><Button type="submit"><Plus />Tạo đánh giá</Button></div>
+        <div className="flex shrink-0 justify-end gap-2 border-t bg-card px-6 py-4"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Hủy</Button><Button type="submit" onClick={() => { submitIntent.current = "draft"; }} value="draft" variant="outline">{existing ? "Lưu cập nhật" : "Lưu nháp"}</Button>{responding ? <>
+          <Button type="button" variant="return" onClick={reserve}><Undo2 />Bảo lưu</Button>
+          <Button type="submit" onClick={() => { submitIntent.current = "accept"; }} value="accept">Tiếp thu & gửi CQTT</Button>
+        </> : <Button type="submit" onClick={() => { submitIntent.current = "send"; }} value="send">Gửi đánh giá</Button>}</div>
       </form>
     </DialogContent>
   </Dialog>;

@@ -1,26 +1,30 @@
 import { createContext, useContext, type Context } from "react";
-import type { Criterion, Evaluation, PreviewRole } from "@/lib/evaluation";
-
+import type { Evaluation, PreviewRole, Draft, Action } from "@/lib/evaluation";
+import type { Block, StageKey, WorkflowConfig, WorkflowVersion } from "@/lib/workflow";
 type EvaluationState = {
   evaluations: Evaluation[];
+  processCeoBatch: (ids: string[], action: "approve" | "return" | "save", note: string, drafts?: Record<string, Draft>, returnStage?: StageKey) => string | null;
+  saveCouncilBatch: (ids: string[], drafts: Record<string, Draft>, submit?: boolean) => string | null;
+  createCouncilSummary: (ids: string[]) => void;
+  replaceSelfEvaluation: (evaluation: Evaluation) => string | null;
   addEvaluation: (evaluation: Evaluation) => void;
-  saveSelfEvaluation: (id: string, criteria: Criterion[]) => void;
-  saveCriteriaDetails: (id: string, criteria: Criterion[]) => void;
   previewRole: PreviewRole;
   setPreviewRole: (role: PreviewRole) => void;
-  submitSelfEvaluation: (id: string, criteria: Criterion[]) => void;
-  saveManagerEvaluation: (id: string, criteria: Criterion[], complete?: boolean) => void;
-  openManagerNotification: (id: string) => void;
+  processCqttBatch: (ids: string[], drafts: Record<string, Draft>, request: boolean | "council") => string | null;
+  sendOfficeBatch: (ids: string[], drafts?: Record<string, Draft>) => string | null;
+  updateEvaluation: (id: string, patch: Draft, action?: Action) => string | null;
+  /** Cấu hình đang áp dụng hôm nay của từng khối. */
+  workflows: Record<Block, WorkflowVersion>;
+  saveWorkflow: (config: WorkflowConfig) => string | null;
+  /** Tất cả phiên bản cấu hình (kể cả sắp áp dụng / hết hiệu lực). */
+  workflowVersions: WorkflowVersion[];
+  saveWorkflowVersion: (version: WorkflowVersion) => string | null;
+  deleteWorkflowVersion: (id: string) => string | null;
 };
-
-// Preserve identity even when this module itself is replaced during Vite HMR.
-// The cache is module-local HMR data, never a global user-state store.
-const previousContext = import.meta.hot?.data?.evaluationContext as Context<EvaluationState | null> | undefined;
+const previousContext = import.meta.hot?.data?.evaluationContext as
+  Context<EvaluationState | null> | undefined;
 export const EvaluationContext = previousContext ?? createContext<EvaluationState | null>(null);
-if (import.meta.hot?.data) {
-  import.meta.hot.data.evaluationContext = EvaluationContext;
-}
-
+if (import.meta.hot?.data) import.meta.hot.data.evaluationContext = EvaluationContext;
 export function useEvaluations() {
   const context = useContext(EvaluationContext);
   if (!context) throw new Error("EvaluationProvider is required");

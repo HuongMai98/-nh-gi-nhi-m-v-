@@ -1,202 +1,783 @@
+import { CURRENT_USER, canSubmitEvaluation } from "@/lib/users";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
-import { Check, Download, MessageSquare, Save, Send, Undo2 } from "lucide-react";
-import { AppShell, StatusPill } from "@/components/AppShell";
-import { STATUS, STEPS, canSelfEvaluate, mockPerformerFor, managerEvaluationTotal, scoresComplete, getEvaluation, rating, totalScore, type Criterion } from "@/lib/evaluation";
+import { Check, ChevronDown, Download, MessageSquare, Save, Send, Undo2 } from "lucide-react";
+import { AppShell, StatusPill, statusStepClasses } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { AggregateForm, exportCsv, fieldClass } from "@/components/AggregateForm";
 import { useEvaluations } from "@/components/evaluation-context";
-import type { Evaluation } from "@/lib/evaluation";
-
+import { roleOf, statusLabelOf,
+  STATUS,
+  MAIN_STEPS,
+  mainStage,
+  ROLES,
+  stageRole,
+  officeFor,
+  appendixFor,
+  selfEditable,
+  totalScore,
+  allocatedTotal,
+  cqttTotal,
+  templateResult,
+  getEvaluation,
+  type Evaluation,
+  type Criterion,
+  type Action,
+  type Draft,
+} from "@/lib/evaluation";
+import { CreateEvaluationDialog } from "@/components/CreateEvaluationDialog";
+import { STAGES, handlerFor, returnLabel, slaFor, slaLabel, stageOf, type StageKey } from "@/lib/workflow";
+import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/danh-gia/$id")({
-  loader: ({ params }) => {
-    const e = getEvaluation(params.id);
-    return e ?? null;
-  },
-  head: ({ loaderData }) => ({
-    meta: [
-      { title: loaderData ? `${loaderData.id} – Phiếu đánh giá` : "Phiếu đánh giá" },
-      { name: "description", content: "Phiếu đánh giá kết quả thực hiện nhiệm vụ, chấm điểm theo luồng CQĐV → CQTT → Hội đồng → TGĐ." },
-      { property: "og:title", content: "Phiếu đánh giá nhiệm vụ" },
-      { property: "og:description", content: "Chấm điểm và phê duyệt kết quả thực hiện nhiệm vụ." },
-      { property: "og:type", content: "article" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  }),
+  validateSearch: (search: Record<string, unknown>): { mode?: "edit" } => search["mode"] === "edit" ? { mode: "edit" } : {},
+  loader: ({ params }) => getEvaluation(params.id) ?? null,
+  head: () => ({ meta: [{ title: "Phiếu đánh giá — vOffice" }] }),
   component: Detail,
 });
-
-const GROUPS: [Criterion["group"], string][] = [
-  ["A", "A. Nhóm mục tiêu theo nhiệm vụ trọng tâm"],
-  ["B-I", "B.I. Mục tiêu theo chức năng"],
-  ["B-II", "B.II. Chỉ số kiểm soát ngành dọc"],
-];
-
 function Detail() {
   const { evaluations, previewRole } = useEvaluations();
   const { id } = Route.useParams();
-  const ev = evaluations.find((evaluation) => evaluation.id === id) ?? Route.useLoaderData();
+  const loaded = Route.useLoaderData();
+  const { mode } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const ev = evaluations.find((e) => e.id === id) ?? loaded;
   if (!ev) throw notFound();
-  return <EvaluationDetail key={`${ev.id}-${ev.step}-${previewRole}`} ev={ev} />;
+  const editAllowed = ev.step !== "done" && roleOf(ev) === previewRole && (ev.step !== "self" || canSubmitEvaluation(ev, CURRENT_USER));
+  const showView = () => { void navigate({ search: {} }); };
+  if (mode === "edit" && (ev.step === "self" || ev.step === "response") && editAllowed) return <AppShell title="Chỉnh sửa đánh giá" crumbs={<span>Đánh giá › Chỉnh sửa đánh giá</span>}><CreateEvaluationDialog key={ev.id} existing={ev} open onOpenChange={(open) => { if (!open) showView(); }} onCreated={showView} /></AppShell>;
+  return (
+    <EvaluationDetail
+      key={`${ev.id}-${ev.updated}-${ev.history?.length ?? 0}-${ev.step}-${previewRole}-${mode ?? "view"}`}
+      ev={ev}
+      readOnly={mode !== "edit" || !editAllowed}
+      onEdit={editAllowed ? () => { void navigate({ search: { mode: "edit" } }); } : undefined}
+    />
+  );
 }
-
-function EvaluationDetail({ ev }: { ev: Evaluation }) {
-  const { saveSelfEvaluation, saveCriteriaDetails, previewRole, submitSelfEvaluation, saveManagerEvaluation } = useEvaluations();
-  const canSelf = previewRole === "performer" && !ev.selfSubmittedAt && canSelfEvaluate(ev, mockPerformerFor(ev));
-  const canManager = previewRole === "manager" && ev.step === "manager";
-  const [saved, setSaved] = useState("");
+export function EvaluationDetail({ ev, readOnly = false, onEdit }: { ev: Evaluation; readOnly?: boolean; onEdit?: (() => void) | undefined }) {
+  const { previewRole, updateEvaluation, workflows } = useEvaluations();
+  const [tab, setTab] = useState<"personal" | "kpi" | "ki" | "appendix" | "assignment">(
+    ["council", "council_adjust", "ceo"].includes(ev.step)
+      ? "ki"
+      : ["cqtt", "cqtt_report", "office"].includes(ev.step)
+        ? "kpi"
+        : "personal",
+  );
+  const [items, setItems] = useState<Criterion[]>(ev.criteria.map((c) => ({ ...c })));
+  const [aggregateDraft, setAggregateDraft] = useState<Draft>({});
+  const [note, setNote] = useState("");
+  const [response, setResponse] = useState<"Tiếp thu" | "Bảo lưu">(ev.response ?? "Tiếp thu");
+  const [responseNote, setResponseNote] = useState(ev.responseNote ?? "");
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [items, setItems] = useState<Criterion[]>(ev.criteria.map((c) => ({ ...c, manager: ev.step === "self" ? undefined : c.manager })));
-  const stepIdx = STEPS.findIndex((s) => s.key === ev.step);
-  const selfT = totalScore(items, "self");
-  const mgrT = managerEvaluationTotal(ev, items);
-  const r = mgrT === null ? null : rating(mgrT);
-  const setScore = (i: number, v: number) => setItems((s) => s.map((c, j) => (j === i ? { ...c, manager: v } : c)));
-  const setSelfScore = (i: number, v: number) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, self: v } : c)); };
-  const setField = (i: number, f: Field, v: string) => { setSaved(""); setItems((s) => s.map((c, j) => j === i ? { ...c, [f]: v } : c)); };
-
+  const own = !readOnly && roleOf(ev) === previewRole && (ev.step !== "self" || canSubmitEvaluation(ev, CURRENT_USER));
+  const canSelf = own && selfEditable(ev, previewRole);
+  const canRespond = own && ev.step === "response";
+  const result = templateResult(ev);
+  // Trả về theo cấu hình luồng duyệt: người xử lý chọn bước đích trong danh sách được phép.
+  const flow = workflows[ev.block];
+  const fromStage = stageOf(ev.step);
+  const currentCustom = ev.step === "custom" ? flow.customStages?.find((s) => s.id === ev.customStageId) : undefined;
+  const allowedReturns: StageKey[] = !own
+    ? []
+    : ev.step === "custom"
+      ? (currentCustom?.returnTo ?? [])
+      : ["office", "cqtt", "council", "council_adjust", "ceo"].includes(ev.step)
+        ? (flow.stages.find((s) => s.key === fromStage)?.returnTo ?? [])
+        : [];
+  const [returnStage, setReturnStage] = useState<StageKey | "">("");
+  const chosenReturn = allowedReturns.includes(returnStage as StageKey) ? (returnStage as StageKey) : allowedReturns[0];
+  const returnAction: Action = ev.step === "cqtt" ? "request" : "return";
+  const returnText =
+    allowedReturns.length !== 1 ? "Trả về" : ev.step === "custom" ? `Trả về ${handlerFor(ev.block, allowedReturns[0]!)}` : returnLabel(ev.block, fromStage, allowedReturns[0]!);
+  const run = (action?: Action) => {
+    let patch: Draft =
+      own && (["office", "cqtt", "council", "council_adjust"].includes(ev.step) || (ev.step === "ceo" && action === "approve"))
+        ? aggregateDraft
+        : {};
+    if (canSelf) patch = { criteria: items };
+    else if (canRespond) patch = { criteria: items, response, responseNote };
+    else if (action === "return") patch = { note, ...(chosenReturn ? { returnStage: chosenReturn } : {}) };
+    else if (ev.step === "cqtt" && own && action === "request") patch = { ...patch, ...(note.trim() ? { note } : {}), ...(chosenReturn ? { returnStage: chosenReturn } : {}) };
+    else if (ev.step === "cqtt" && own && note.trim()) patch = { ...patch, note };
+    const issue = updateEvaluation(ev.id, patch, action);
+    setError(issue ?? "");
+    setMessage(issue ? "" : action ? "Đã chuyển hồ sơ." : "Đã lưu nháp.");
+  };
+  const actions: { action: Action; label: string; outline?: boolean }[] = !own
+    ? []
+    : ev.step === "self"
+      ? [{ action: "submit", label: "Gửi đánh giá" }]
+      : ev.step === "office"
+        ? []
+        : ev.step === "cqtt"
+          ? [{ action: "finish", label: "Hoàn tất rà soát" }]
+          : ev.step === "response"
+            ? [{ action: "respond", label: "Gửi phản hồi CQTT" }]
+            : ev.step === "cqtt_report"
+              ? [{ action: "send", label: "Gửi báo cáo Hội đồng" }]
+              : ["council", "council_adjust"].includes(ev.step)
+                ? [
+                    {
+                      action: "submit",
+                      label: ev.step === "council_adjust" ? "Trình lại TGĐ" : "Trình TGĐ",
+                    },
+                  ]
+                : ev.step === "ceo"
+                  ? [{ action: "approve", label: "Phê duyệt" }]
+                  : ev.step === "approved"
+                    ? [{ action: "send", label: `Gửi kết quả về ${officeFor(ev)}` }]
+                    : ev.step === "dispatch"
+                      ? [{ action: "send", label: "Gửi kết quả CQĐV/CQ" }]
+                      : ev.step === "sign"
+                        ? [{ action: "sign", label: "Trình ký phiếu ĐG kèm phiếu GNV" }]
+                        : ev.step === "custom"
+                          ? [{ action: "send", label: "Duyệt" }]
+                          : [];
+  // Nút trả về chỉ hiện khi bước hiện tại được cấu hình cho phép trả về.
+  const visibleActions = allowedReturns.length
+    ? [{ action: returnAction, label: returnText, outline: true }, ...actions]
+    : actions;
+  function downloadTemplate() {
+    exportCsv(`Template-${ev.id}`, [
+      ["Phiếu", ev.id],
+      ["Cá nhân", ev.owner],
+      ["Đơn vị", ev.unit],
+      ["Kỳ", ev.period],
+      ["Phiếu GNV", ev.assignmentRef],
+      ["Điểm Hội đồng", result.score],
+      ["Ki", result.ki],
+      ["Mức độ hoàn thành", result.completion],
+      [],
+      [
+        "Mục tiêu",
+        "KPI",
+        "Phương pháp đo",
+        "Đơn vị",
+        "Tỷ trọng",
+        "T",
+        "B",
+        "S",
+        "Ngày bắt đầu",
+        "Ngày hoàn thành",
+        "Kết quả",
+        "CBNV tự đánh giá",
+        "QLTT đánh giá (tự phân bổ)",
+      ],
+      ...ev.criteria.map((c) => [
+        c.goal,
+        c.kpi,
+        c.method,
+        c.unit,
+        c.weight,
+        c.target.t,
+        c.target.b,
+        c.target.s,
+        c.startDate,
+        c.endDate,
+        c.result,
+        c.self,
+        c.council,
+      ]),
+    ]);
+  }
+  const active: string = ev.step === "custom" ? `custom:${ev.customStageId}` : mainStage(ev.step);
+  // Tiến trình theo cấu hình luồng duyệt: chỉ hiện bước đang áp dụng (kèm bước tùy chỉnh); bước đã tắt bị bỏ qua.
+  const stageForMain = (key: string): StageKey | null => (key === "approved" || key.startsWith("custom:") ? null : (key as StageKey));
+  const shownSteps: { key: string; label: string; actor: string }[] = MAIN_STEPS.filter((s) => {
+    const stage = stageForMain(s.key);
+    return !stage || s.key === active || flow.stages.find((x) => x.key === stage)?.enabled;
+  }).flatMap((s) => [
+    s,
+    ...(flow.customStages ?? [])
+      .filter((cs) => cs.after === s.key && (cs.enabled || active === `custom:${cs.id}`))
+      .map((cs) => ({ key: `custom:${cs.id}`, label: cs.name, actor: cs.handler })),
+  ]);
+  const activeIndex = shownSteps.findIndex((s) => s.key === active);
+  const sla = slaFor(ev);
   return (
     <AppShell
-      crumbs={<><Link to="/" className="hover:text-foreground">Đánh giá</Link><span>›</span><span>{ev.id}</span></>}
-      title={`Phiếu đánh giá – ${ev.unit}`}
-      actions={<>
-        <Button variant="outline" onClick={() => { saveCriteriaDetails(ev.id, items); setSaved("Đã lưu thông tin phiếu"); }}><Save />Lưu thông tin</Button>
-        {canSelf && <Button onClick={() => { saveCriteriaDetails(ev.id, items); saveSelfEvaluation(ev.id, items); setSaved("Đã lưu tự đánh giá"); }}><Save />Lưu tự đánh giá</Button>}
-        {canSelf && ev.step === "self" && <Button onClick={() => {
-          if (!scoresComplete(items, "self")) { setError("Vui lòng chọn điểm tự đánh giá từ 1–5 cho tất cả mục tiêu."); return; }
-          saveCriteriaDetails(ev.id, items); submitSelfEvaluation(ev.id, items);
-        }}><Send />Gửi QLTT đánh giá</Button>}
-        {canManager && <><Button variant="outline" onClick={() => { saveManagerEvaluation(ev.id, items); setSaved("Đã lưu điểm QLTT"); }}><Save />Lưu điểm QLTT</Button><Button onClick={() => {
-          if (!scoresComplete(items, "manager")) { setError("Vui lòng chọn điểm QLTT từ 1–5 cho tất cả mục tiêu."); return; }
-          saveManagerEvaluation(ev.id, items, true);
-        }}><Check />Hoàn tất đánh giá QLTT</Button></>}
-        <button className="flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm"><Download className="h-4 w-4" />Xuất phiếu</button>
-        <button className="flex items-center gap-1.5 rounded-lg border border-primary px-3 py-2.5 text-sm text-primary"><Undo2 className="h-4 w-4" />Yêu cầu điều chỉnh</button>
-        {!["self", "manager"].includes(ev.step) && <button className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Send className="h-4 w-4" />Chuyển bước tiếp</button>}
-      </>}
+      crumbs={
+        <>
+          <Link to="/">Đánh giá</Link>
+          <span>›</span>
+          <span>{ev.id}</span>
+        </>
+      }
+      title={`${readOnly ? "Xem đánh giá" : "Chỉnh sửa đánh giá"} – ${ev.unit}`}
+      actions={
+        <>
+          <Button variant="outline" onClick={downloadTemplate}>
+            <Download />
+            Xuất template CSV
+          </Button>
+          {readOnly && onEdit && <Button onClick={onEdit}>Chỉnh sửa đánh giá</Button>}
+          {readOnly && ev.step === "self" && previewRole === "performer" && canSubmitEvaluation(ev, CURRENT_USER) && <Button onClick={() => run("submit")}><Send />Gửi đánh giá</Button>}
+          {(canSelf || canRespond) && (
+            <Button variant="outline" onClick={() => run()}>
+              <Save />
+              Lưu nháp
+            </Button>
+          )}
+          {visibleActions.map((a) => (
+            <Button
+              key={a.action}
+              variant={a.outline ? "return" : "default"}
+              onClick={() => run(a.action)}
+            >
+              {a.outline ? <Undo2 /> : a.action === "approve" ? <Check /> : <Send />}
+              {a.label}
+            </Button>
+          ))}
+        </>
+      }
     >
-      {saved && <p role="status" className="mb-4 text-sm text-success">{saved}</p>}
-      {error && <p role="alert" className="mb-4 text-sm text-primary">{error}</p>}
-      {ev.step === "manager" && <p role="status" className="mb-4 border-l-2 border-info bg-info-soft px-4 py-3 text-sm text-info">{ev.owner} đã gửi tự đánh giá lúc {ev.selfSubmittedAt}. Chờ QLTT đánh giá.</p>}
-      {ev.managerCompletedAt && <p role="status" className="mb-4 text-sm text-success">QLTT đã hoàn tất đánh giá lúc {ev.managerCompletedAt}.</p>}
-      <ol className="mb-5 flex overflow-x-auto rounded-lg border p-4">
-        {STEPS.map((s, i) => (
-          <li key={s.key} className="flex min-w-36 flex-1 items-center gap-3">
-            <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold",
-              i < stepIdx && "border-success bg-success text-primary-foreground",
-              i === stepIdx && "border-primary bg-primary text-primary-foreground",
-              i > stepIdx && "text-muted-foreground")}>{i < stepIdx ? <Check className="h-4 w-4" /> : i + 1}</span>
-            <div className="text-xs leading-tight">
-              <div className={cn("font-medium", i === stepIdx && "text-primary")}>{s.label}</div>
-              <div className="text-muted-foreground">{s.key === "office" && ev.block === "Khối Đơn vị" ? "Ban Chiến lược" : s.key === "office" ? "Văn phòng" : s.actor}</div>
-            </div>
-            {i < STEPS.length - 1 && <div className={cn("mx-3 h-px flex-1", i < stepIdx ? "bg-success" : "bg-border")} />}
-          </li>
-        ))}
+      {error && (
+        <p role="alert" className="mb-4 rounded-md border border-primary p-3 text-sm text-primary">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="mb-4 text-sm text-success">
+          {message}
+        </p>
+      )}
+      <ol
+        aria-label="Tiến trình đánh giá"
+        className="mb-5 flex overflow-x-auto rounded-lg border p-4"
+      >
+        {shownSteps.map((s, i) => {
+          const complete = i < activeIndex || active === "approved";
+          const current = s.key === active;
+          return (
+            <li
+              key={s.key}
+              aria-current={current ? "step" : undefined}
+              className="flex min-w-44 flex-1 items-center gap-3"
+            >
+              <span
+                className={cn(
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold",
+                  complete
+                    ? "border-success bg-success text-primary-foreground"
+                    : current
+                      ? statusStepClasses[STATUS[ev.step].tone]
+                      : "border-border text-muted-foreground",
+                )}
+              >
+                {complete ? <Check className="h-4 w-4" /> : i + 1}
+              </span>
+              <div className="text-xs leading-tight">
+                <div
+                  className={cn(
+                    "font-medium",
+                    current && !complete && "font-semibold text-foreground",
+                  )}
+                >
+                  {s.label}
+                </div>
+                <div className="mt-0.5 text-muted-foreground">
+                  {stageForMain(s.key) ? handlerFor(ev.block, stageForMain(s.key)!) : s.actor}
+                </div>
+                {current && sla && (
+                  <div className={cn("mt-1 font-medium", sla.overdue ? "text-primary" : "text-muted-foreground")}>
+                    Hạn {sla.due.toLocaleDateString("vi-VN")} · {slaLabel(sla)}
+                  </div>
+                )}
+              </div>
+              {i < shownSteps.length - 1 && (
+                <div
+                  className={cn("mx-1 h-px min-w-5 flex-1", complete ? "bg-success" : "bg-border")}
+                />
+              )}
+            </li>
+          );
+        })}
       </ol>
-
-      <div className="grid grid-cols-[1fr_300px] gap-5">
+      {previewRole === "office" && (
+        <p className="mb-4 rounded-md bg-info-soft px-3 py-2 text-sm text-info">
+          Gửi chung các phiếu đang tổng hợp tại tab <b>Tổng hợp đánh giá</b> trên màn hình danh
+          sách.{" "}
+          <Link to="/" className="font-medium underline">
+            Mở bảng Tổng hợp đánh giá
+          </Link>
+        </p>
+      )}
+      {!own && ev.step !== "done" && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          {readOnly ? "Chế độ xem đánh giá." : `Chọn vai trò ${ROLES[roleOf(ev)]} để xử lý bước hiện tại.`}
+        </p>
+      )}
+      {canRespond && (
+        <section className="mb-5 space-y-3 rounded-lg border p-4">
+          <h2 className="font-semibold">Phản hồi CQTT</h2>
+          <label className="block text-sm">
+            Hình thức phản hồi{" "}
+            <select
+              aria-label="Hình thức phản hồi"
+              className={fieldClass}
+              value={response}
+              onChange={(e) => setResponse(e.target.value as "Tiếp thu" | "Bảo lưu")}
+            >
+              <option>Tiếp thu</option>
+              <option>Bảo lưu</option>
+            </select>
+          </label>
+          <textarea
+            aria-label="Nội dung phản hồi"
+            className="min-h-24 w-full rounded-md border p-3 text-sm"
+            value={responseNote}
+            onChange={(e) => setResponseNote(e.target.value)}
+            placeholder="Nội dung tiếp thu hoặc giải trình bảo lưu..."
+          />
+          <p className="text-xs text-muted-foreground">
+            Bổ sung kết quả thực hiện tại tab Cá nhân đánh giá. Điểm tự đánh giá và điểm CQTT giữ
+            nguyên.
+          </p>
+        </section>
+      )}
+      {own && ["cqtt", "council", "council_adjust"].includes(ev.step) && (
+        <p className="mb-4 text-sm text-info">
+          Thay đổi trên bảng tổng hợp được lưu khi chọn Lưu hoặc chuyển bước/trình duyệt.
+        </p>
+      )}
+      {(ev.step === "response" || ev.step === "council_adjust") && <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{ev.step === "response" ? "CQTT yêu cầu phản hồi. CQ/CQĐV bấm Chỉnh sửa đánh giá để Tiếp thu (cập nhật dữ liệu, gửi CQTT chấm lại) hoặc Bảo lưu (CQTT ghi nhận, giữ nguyên điểm chấm)." : "TGĐ yêu cầu điều chỉnh. Hội đồng cập nhật đánh giá và trình lại TGĐ."}</p>}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
-          <div className="mb-4 grid grid-cols-4 gap-4 rounded-lg bg-muted/60 p-4 text-sm">
-            {[["Kỳ đánh giá", ev.period], ["Khối", ev.block], ["Người thực hiện", ev.owner], ["Trạng thái", <StatusPill key="s" tone={STATUS[ev.step].tone}>{STATUS[ev.step].label}</StatusPill>]].map(([k, v], i) => (
-              <div key={i}><div className="text-xs text-muted-foreground">{k}</div><div className="mt-1 font-medium">{v}</div></div>
-            ))}
+          <details open className="group mb-4 overflow-hidden rounded-lg border">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 bg-muted/40 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <div><span className="text-sm font-semibold">Thông tin đánh giá</span><span className="ml-3 text-sm text-muted-foreground">{ev.owner} · {ev.period}</span></div>
+              <span className="flex items-center gap-2 text-xs text-muted-foreground"><span className="group-open:hidden">Mở rộng</span><span className="hidden group-open:inline">Thu gọn</span><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></span>
+            </summary>
+            <div className="space-y-4 border-t p-4">
+          <section aria-label="Thông tin người thực hiện">
+            <h2 className="mb-3 text-sm font-semibold">Thông tin người thực hiện</h2>
+            <div className="grid grid-cols-1 gap-x-5 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              {[["Họ và tên", ev.owner], ["Mã nhân viên", ev.employeeId], ["Đơn vị", ev.unit], ["Chức danh", ev.jobTitle], ["Địa điểm làm việc", ev.location], ["Phiếu giao nhiệm vụ", ev.assignmentRef]].map(([label, value]) => <div key={label}><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 font-medium">{value || "—"}</div></div>)}
+            </div>
+          </section>
+          <div className="grid grid-cols-2 gap-4 border-t pt-4 text-sm lg:grid-cols-3">
+            <div>
+              <div className="text-xs text-muted-foreground">Kỳ đánh giá</div>
+              <div className="mt-1 font-medium">{ev.period}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Khối</div>
+              <div className="mt-1 font-medium">{ev.block}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Trạng thái</div>
+              <div className="mt-1">
+                <StatusPill tone={STATUS[ev.step].tone}>{statusLabelOf(ev)}</StatusPill>
+              </div>
+            </div>
+            <div><div className="text-xs text-muted-foreground">Ngày đánh giá</div><div className="mt-1 font-medium">{ev.evaluationDate?.split("-").reverse().join("/") ?? "—"}</div></div>
+            <div><div className="text-xs text-muted-foreground">Hạn đánh giá</div><div className="mt-1 font-medium">{ev.deadline}</div></div>
           </div>
+            </div>
+          </details>
+          <div
+            className="mb-4 flex flex-wrap gap-1 border-b"
+            role="tablist"
+            aria-label="Form hồ sơ"
+          >
+            {(
+              [
+                ["personal", "Cá nhân đánh giá"],
+                ["kpi", "Tổng hợp đánh giá"],
+                ["ki", "Tổng hợp KPI"],
+                ["appendix", appendixFor(ev)],
+              ] as const
+            )
+              .filter(([key]) => ev.step !== "office" || key === "personal" || key === "kpi")
+              .map(([key, label]) => (
+                <button
+                  role="tab"
+                  aria-selected={tab === key}
+                  key={key}
+                  onClick={() => setTab(key)}
+                  className={cn(
+                    "px-4 py-3 text-sm",
+                    tab === key
+                      ? "border-b-2 border-primary font-semibold text-primary"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+          </div>
+          {tab === "kpi" || tab === "ki" || tab === "appendix" ? (
+            <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0"><AggregateForm evaluations={[ev]} mode={tab} onDraftChange={setAggregateDraft} /></fieldset>
+          ) : (
+            <section className="space-y-4">
+              <PersonalTable
+                items={items}
+                assignment={tab === "assignment"}
+                canSelf={canSelf && tab === "personal"}
+                canResult={(canSelf || canRespond) && tab === "personal"}
+                onChange={setItems}
+              />
 
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full min-w-[1700px] text-sm">
-              <thead className="bg-muted text-xs">
-                <tr>
-                  <th rowSpan={2} className="px-2 py-2 text-left font-medium">Mục tiêu nhiệm vụ/công việc</th>
-                  <th rowSpan={2} className="px-2 text-left font-medium">Chỉ số đo lường KPI</th>
-                  <th rowSpan={2} className="px-2 text-left font-medium">Phương pháp đo</th>
-                  <th rowSpan={2} className="px-2 text-left font-medium">Đơn vị đo</th>
-                  <th rowSpan={2} className="px-2 font-medium">Tỷ trọng</th>
-                  <th colSpan={3} className="border-b px-2 py-1.5 font-medium">Các mức chỉ tiêu</th>
-                  <th rowSpan={2} className="px-2 font-medium">Ngày bắt đầu</th>
-                  <th rowSpan={2} className="px-2 font-medium">Ngày hoàn thành</th>
-                  <th rowSpan={2} className="px-2 text-left font-medium">Kết quả thực hiện</th>
-                  <th rowSpan={2} className="px-2 font-medium">CBNV tự ĐG</th>
-                  <th rowSpan={2} className="px-2 font-medium text-primary">QLTT đánh giá (1–5)</th>
-                </tr>
-                <tr>{["T", "B", "S"].map((h) => <th key={h} className="px-2 py-1.5 font-medium text-muted-foreground">{h}</th>)}</tr>
-              </thead>
-              <tbody>
-                {GROUPS.map(([g, label]) => (
-                  <Group key={g} label={label} rows={items.map((c, i) => [c, i] as const).filter(([c]) => c.group === g)} setScore={canManager ? setScore : undefined} setSelfScore={canSelf ? setSelfScore : undefined} setField={setField} />
-                ))}
-                <tr className="bg-muted/60 font-semibold">
-                  <td colSpan={4} className="px-2 py-3">Tổng điểm (Σ Tỷ trọng × Điểm)</td>
-                  <td className="text-center">{Math.round(items.reduce((a, c) => a + c.weight, 0) * 100)}%</td>
-                  <td colSpan={6} />
-                  <td className="text-center">{selfT.toFixed(2)}</td>
-                  <td className="text-center text-primary">{mgrT?.toFixed(2) ?? ""}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+            </section>
+          )}
         </div>
-
-        <aside className="space-y-4">
-          <div className="rounded-lg border p-4 text-center">
-            <div className="text-xs text-muted-foreground">Xếp loại dự kiến</div>
-            <div className="mt-1 text-5xl font-bold text-primary">{r?.ki ?? "—"}</div>
-            <div className="mt-1 text-sm font-medium">{r?.label ?? "Chưa có đánh giá"}</div>
-            <div className="mt-3 flex justify-around border-t pt-3 text-sm">
-              <div><div className="text-xs text-muted-foreground">Tự ĐG</div><div className="font-semibold">{selfT.toFixed(2)}</div></div>
-              <div><div className="text-xs text-muted-foreground">QLTT</div><div className="min-h-5 font-semibold">{mgrT?.toFixed(2) ?? ""}</div></div>
+        <aside className="space-y-4" aria-label="Kết quả và ý kiến đánh giá">
+          <section className="rounded-lg border p-4 text-center">
+            <div className="text-xs text-muted-foreground">
+              {["approved", "dispatch", "sign", "done"].includes(ev.step)
+                ? "Xếp loại đã phê duyệt"
+                : "Xếp loại dự kiến"}
             </div>
-          </div>
-          <div className="rounded-lg border p-4 text-sm">
-            <div className="mb-3 font-medium">Đánh giá tuân thủ</div>
-            {["Địa điểm làm việc", "Nội quy lao động", "Văn hoá Viettel"].map((t) => (
-              <label key={t} className="mb-2 flex items-center justify-between">{t}<select className="rounded border px-2 py-1 text-xs"><option>Tuân thủ</option><option>Vi phạm</option></select></label>
+            <div className="mt-1 text-5xl font-bold text-primary">{result.ki}</div>
+            <div className="mt-1 text-sm font-medium">
+              {result.score === null && result.ki === "—" ? "Chưa có đánh giá" : result.rating}
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-3 text-sm">
+              <div>
+                <div className="text-xs text-muted-foreground">Tự ĐG</div>
+                <div className="font-semibold">{totalScore(items).toFixed(2)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground">CQTT</div>
+                <div className="font-semibold">{cqttTotal(ev)?.toFixed(2) ?? "—"}</div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground">Hội đồng</div>
+                <div className="font-semibold">{result.score?.toFixed(2) ?? "—"}</div>
+              </div>
+            </div>
+            <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+              {result.completion}
+            </div>
+          </section>
+          <section className="rounded-lg border p-4 text-sm">
+            <h2 className="mb-3 font-medium">Đánh giá tuân thủ</h2>
+            {(
+              [
+                ["Địa điểm làm việc", ev.locationCompliance],
+                ["Nội quy lao động", ev.laborCompliance],
+                ["Văn hoá Viettel", ev.cultureCompliance],
+              ] as const
+            ).map(([label, value]) => (
+              <label key={label} className="mb-2 flex items-start justify-between gap-2 text-xs">
+                <span className="pt-1">{label}</span>
+                <select
+                  aria-label={label}
+                  disabled
+                  value={value ?? ""}
+                  className="max-w-36 rounded border bg-card px-2 py-1 text-xs"
+                >
+                  <option value="">—</option>
+                  {[
+                    "Tuân thủ",
+                    "Không tuân thủ",
+                    "Vi phạm nhưng chưa đến mức bị xử lý kỷ luật",
+                    "Bị xử lý kỷ luật lao động",
+                  ].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
             ))}
-          </div>
-          <div className="rounded-lg border p-4 text-sm">
-            <div className="mb-2 flex items-center gap-2 font-medium"><MessageSquare className="h-4 w-4" />Ý kiến xử lý</div>
-            <div className="mb-3 space-y-2 text-xs">
-              <div className="rounded bg-muted p-2"><b>Văn phòng</b> · 20/10: Đã tổng hợp, chuyển CQTT.</div>
-              <div className="rounded bg-muted p-2"><b>CQĐV</b> · 18/10: Gửi kết quả tự đánh giá.</div>
-            </div>
-            <textarea rows={3} placeholder="Nhập nhận xét..." className="w-full rounded-md border p-2 text-sm outline-none focus:border-primary" />
-          </div>
+            <p className="mt-3 text-xs text-muted-foreground">Kết quả từ Tổng hợp KPI.</p>
+          </section>
+          <section className="rounded-lg border p-4 text-sm">
+            <h2 className="mb-3 flex items-center gap-2 font-medium">
+              <MessageSquare className="h-4 w-4" />Ý kiến xử lý
+            </h2>
+            {ev.history?.slice(-3).map((h, i) => (
+              <div key={i} className="mb-2 rounded bg-muted p-2 text-xs">
+                <b>{h.actorName ?? ROLES[h.role]}</b> · {h.at}
+                <div className="mt-1 whitespace-pre-wrap">{h.note || actionLabel(h.action)}</div>
+              </div>
+            ))}
+            {ev.note && (
+              <div className="mb-3 rounded-md bg-muted p-2 text-xs">
+                <b>Ý kiến / yêu cầu đã ghi nhận:</b>
+                <p className="mt-1 whitespace-pre-wrap">{ev.note}</p>
+              </div>
+            )}
+            {ev.response && (
+              <p className="mb-3 rounded-md bg-muted p-2 text-xs">
+                <b>{ev.response}:</b> {ev.responseNote} · Điểm CQTT được giữ nguyên.
+              </p>
+            )}
+            {allowedReturns.length > 1 && (
+              <label className="mb-2 block text-xs">
+                Trả về bước
+                <select
+                  aria-label="Trả về bước"
+                  className="mt-1 block h-9 w-full rounded-md border bg-card px-2 text-sm"
+                  value={chosenReturn}
+                  onChange={(e) => setReturnStage(e.target.value as StageKey)}
+                >
+                  {allowedReturns.map((k) => (
+                    <option key={k} value={k}>{STAGES[k].name} — {handlerFor(ev.block, k)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {allowedReturns.length > 0 && (
+              <label className="block text-xs">
+                {ev.step === "ceo" && chosenReturn === "council"
+                  ? "Chỉ đạo điều chỉnh của TGĐ"
+                  : ev.step === "cqtt" && chosenReturn === "self"
+                    ? "Nội dung yêu cầu phản hồi (để trống để dùng góp ý đã lưu)"
+                    : "Lý do trả về"}
+                <textarea
+                  aria-label="Lý do điều chỉnh"
+                  className="mt-2 block min-h-20 w-full rounded-md border p-2 text-sm"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Nhập nội dung cụ thể..."
+                />
+              </label>
+            )}
+
+            {!ev.note &&
+              !ev.response &&
+              !ev.history?.length &&
+              !["ceo", "cqtt"].includes(ev.step) && (
+                <p className="text-xs text-muted-foreground">Chưa có ý kiến xử lý.</p>
+              )}
+          </section>
         </aside>
       </div>
+      <section className="mt-6 rounded-lg border p-4">
+        <h2 className="mb-3 font-semibold">Lịch sử xử lý</h2>
+        {!ev.history?.length && (
+          <p className="text-sm text-muted-foreground">Dữ liệu mẫu chưa có lịch sử thao tác.</p>
+        )}
+        {ev.history?.map((h, i) => (
+          <details key={i} className="border-t py-3 text-sm">
+            <summary className="cursor-pointer">
+              {h.at} · {h.actorName ?? ROLES[h.role]} · {actionLabel(h.action)} {h.note && `— ${h.note}`}
+            </summary>
+            <div className="mt-2 grid gap-2 text-xs md:grid-cols-2">
+              <pre className="overflow-auto rounded bg-muted p-3">Trước: {h.before}</pre>
+              <pre className="overflow-auto rounded bg-muted p-3">Sau: {h.after}</pre>
+            </div>
+          </details>
+        ))}
+      </section>
+      {ev.step === "done" && (
+        <p className="mt-4 text-sm text-success">
+          Đã ghi nhận trình ký phiếu đánh giá kèm {ev.assignmentRef ?? "phiếu GNV"}. Bản mẫu chưa
+          kết nối dịch vụ ký số.
+        </p>
+      )}
     </AppShell>
   );
 }
-
-type Field = "kpi" | "method" | "unit" | "result";
-const cell = "h-8 w-full rounded-md border border-input bg-card px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring";
-
-function Group({ label, rows, setScore, setSelfScore, setField }: { label: string; rows: (readonly [Criterion, number])[]; setScore: ((i: number, v: number) => void) | undefined; setSelfScore?: ((i: number, v: number) => void) | undefined; setField: (i: number, f: Field, v: string) => void }) {
-  const text = (c: Criterion, i: number, f: Field, name: string, w: string, ph = "") => (
-    <td className="px-1 py-2"><input aria-label={`${name} mục tiêu ${i + 1}`} value={c[f] ?? ""} placeholder={ph} onChange={(e) => setField(i, f, e.target.value)} className={cn(cell, w)} /></td>
+function actionLabel(action: string) {
+  return (
+    (
+      {
+        submit: "Gửi hồ sơ",
+        send: "Chuyển hồ sơ",
+        return: "Yêu cầu điều chỉnh",
+        request: "Yêu cầu phản hồi",
+        respond: "Gửi phản hồi",
+        finish: "Hoàn tất rà soát",
+        approve: "Phê duyệt",
+        sign: "Trình ký",
+      } as Record<string, string>
+    )[action] ?? action
   );
-  const date = (value: string | undefined) => (
-    <td className="whitespace-nowrap px-2 py-2 text-center">{value ? <time dateTime={value}>{/^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-").reverse().join("/") : value}</time> : "—"}</td>
+}
+function PersonalTable({
+  items,
+  assignment,
+  canSelf,
+  canResult,
+  onChange,
+}: {
+  items: Criterion[];
+  assignment: boolean;
+  canSelf: boolean;
+  canResult: boolean;
+  onChange: (items: Criterion[]) => void;
+}) {
+  const update = (index: number, patch: Partial<Criterion>) =>
+    onChange(items.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <table className="w-full min-w-[1250px] text-left text-sm">
+        <thead className="bg-muted text-xs">
+          <tr>
+            {[
+              "Mục tiêu nhiệm vụ/công việc",
+              "Chỉ số đo lường KPI",
+              "Phương pháp đo",
+              "Đơn vị đo",
+              "Tỷ trọng",
+            ].map((h) => (
+              <th key={h} rowSpan={2} className="px-2 py-3 font-medium">
+                {h}
+              </th>
+            ))}
+            <th colSpan={3} className="border-b px-2 py-2 text-center font-medium">
+              Các mức chỉ tiêu
+            </th>
+            {[
+              "Ngày bắt đầu",
+              "Ngày hoàn thành",
+              ...(assignment
+                ? []
+                : ["Kết quả thực hiện", "CBNV tự đánh giá", "QLTT đánh giá (tự phân bổ)"]),
+            ].map((h) => (
+              <th key={h} rowSpan={2} className="px-2 py-3 font-medium">
+                {h}
+              </th>
+            ))}
+          </tr>
+          <tr>
+            {["T", "B", "S"].map((h) => (
+              <th key={h} className="px-2 py-2 text-center font-medium text-muted-foreground">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {(
+            [
+              ["A", "A. Nhiệm vụ trọng tâm"],
+              ["B-I", "B.I. Mục tiêu theo chức năng"],
+              ["B-II", "B.II. Kiểm soát ngành dọc"],
+            ] as const
+          ).map(([group, label]) => (
+            <GroupRows
+              key={group}
+              label={label}
+              rows={items.map((c, i) => ({ c, i })).filter(({ c }) => c.group === group)}
+              assignment={assignment}
+              canSelf={canSelf}
+              canResult={canResult}
+              update={update}
+            />
+          ))}
+          <tr className="bg-muted font-semibold">
+            <td colSpan={4} className="p-3">
+              Tổng tỷ trọng
+            </td>
+            <td>{Math.round(items.reduce((s, c) => s + c.weight, 0) * 100)}%</td>
+            <td colSpan={assignment ? 5 : 6}>{!assignment && "Σ Tỷ trọng × Điểm"}</td>
+            {!assignment && (
+              <>
+                <td className="px-3">{totalScore(items).toFixed(2)}</td>
+                <td className="px-3 text-primary">{allocatedTotal(items)?.toFixed(2) ?? "—"}</td>
+              </>
+            )}
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
+}
+function GroupRows({
+  label,
+  rows,
+  assignment,
+  canSelf,
+  canResult,
+  update,
+}: {
+  label: string;
+  rows: { c: Criterion; i: number }[];
+  assignment: boolean;
+  canSelf: boolean;
+  canResult: boolean;
+  update: (i: number, patch: Partial<Criterion>) => void;
+}) {
+  const date = (v: string | undefined) => (v ? v.split("-").reverse().join("/") : "—");
   return (
     <>
-      <tr className="bg-accent/50"><td colSpan={14} className="px-2 py-2 text-xs font-semibold text-accent-foreground">{label}</td></tr>
-      {rows.map(([c, i]) => (
-        <tr key={i} className="border-t align-middle">
-          <td className="min-w-[220px] px-2 py-3 font-medium">{c.goal}</td>
-          {text(c, i, "kpi", "Chỉ số đo lường KPI", "min-w-[180px]")}
-          {text(c, i, "method", "Phương pháp đo", "min-w-[180px]", "Công thức / cách tính")}
-          {text(c, i, "unit", "Đơn vị đo", "w-24", "%, số lượng…")}
-          <td className="text-center">{Math.round(c.weight * 100)}%</td>
-          <td className="text-center text-muted-foreground">{c.target.t}</td>
-          <td className="text-center text-muted-foreground">{c.target.b}</td>
-          <td className="text-center text-muted-foreground">{c.target.s}</td>
-          {date(c.startDate)}
-          {date(c.endDate)}
-          {text(c, i, "result", "Kết quả thực hiện", "min-w-[180px]", "Nhập kết quả")}
-          <td className="px-2 text-center">{setSelfScore ? <select aria-label={`Tự đánh giá mục tiêu ${i + 1}`} value={c.self} onChange={(event) => setSelfScore(i, Number(event.target.value))} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value={0}>—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.self}</td>
-          <td className="px-2 text-center">
-            {setScore ? <select aria-label={`QLTT đánh giá mục tiêu ${i + 1}`} value={c.manager ?? ""} onChange={(event) => { if (event.target.value) setScore(i, Number(event.target.value)); }} className="h-8 rounded-md border border-input bg-card px-2 text-sm"><option value="">—</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score}</option>)}</select> : c.manager ?? ""}
+      <tr className="bg-accent/50 text-primary">
+        <td colSpan={assignment ? 10 : 13} className="px-2 py-2 text-xs font-semibold">
+          {label}
+        </td>
+      </tr>
+      {rows.map(({ c, i }) => (
+        <tr className="border-t" key={i}>
+          <td className="sticky left-0 min-w-56 bg-card px-3 py-3 font-medium">{c.goal}</td>
+          <td className="px-2">
+            <input
+              aria-label={`Chỉ số đo lường KPI mục tiêu ${i + 1}`}
+              readOnly
+              value={c.kpi}
+              className={fieldClass + " my-2 w-44"}
+            />
           </td>
+          <td className="px-2">
+            <input
+              aria-label={`Phương pháp đo mục tiêu ${i + 1}`}
+              readOnly
+              value={c.method ?? ""}
+              placeholder="Công thức / cách tính"
+              className={fieldClass + " my-2 w-40"}
+            />
+          </td>
+          <td className="px-2">
+            <input
+              aria-label={`Đơn vị đo mục tiêu ${i + 1}`}
+              readOnly
+              value={c.unit}
+              className={fieldClass + " my-2 w-24"}
+            />
+          </td>
+          <td className="px-3">{Math.round(c.weight * 100)}%</td>
+          <td className="px-3">{c.target.t}</td>
+          <td className="px-3">{c.target.b}</td>
+          <td className="px-3">{c.target.s}</td>
+          <td className="whitespace-nowrap px-3">{date(c.startDate)}</td>
+          <td className="whitespace-nowrap px-3">{date(c.endDate)}</td>
+          {!assignment && (
+            <>
+              <td className="px-3">
+                {canResult ? (
+                  <textarea
+                    aria-label={`Kết quả thực hiện mục tiêu ${i + 1}`}
+                    rows={1}
+                    className="my-2 h-9 min-w-48 rounded-md border px-2 py-1.5"
+                    value={c.result}
+                    onChange={(e) => update(i, { result: e.target.value })}
+                  />
+                ) : (
+                  <input
+                    aria-label={`Kết quả thực hiện mục tiêu ${i + 1}`}
+                    readOnly
+                    value={c.result}
+                    className={fieldClass + " my-2 min-w-48"}
+                  />
+                )}
+              </td>
+              <td className="px-3">
+                {canSelf ? (
+                  <select
+                    aria-label={`Tự đánh giá mục tiêu ${i + 1}`}
+                    className={fieldClass}
+                    value={c.self}
+                    onChange={(e) => update(i, { self: Number(e.target.value) })}
+                  >
+                    <option value={0}>—</option>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                ) : (
+                  c.self || "—"
+                )}
+              </td>
+              <td
+                className="px-3 font-medium text-primary"
+                aria-label={`Điểm phân bổ mục tiêu ${i + 1}`}
+              >
+                {c.council?.toFixed(4) ?? "—"}
+              </td>
+            </>
+          )}
         </tr>
       ))}
     </>

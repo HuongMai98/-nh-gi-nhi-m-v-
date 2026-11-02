@@ -1,9 +1,8 @@
-# Tasks
-- [x] Add mockup submission to QLTT and in-app notification.
-- [x] Add QLTT scoring and save/complete flow with preview role switching.
-- [x] Verify employee submission, notification opening, and saved manager scores end to end.
-- [x] Make task start/completion dates read-only in evaluation screens and preserve them on save.
-- [x] Verify date preservation and remaining editable fields.
-- [x] Replace evaluation list unit column with performer, assigning unit, and performing unit.
-- [x] Allow the mockup's current performer to edit and save self-evaluation scores.
-- [x] Verify list and self-evaluation navigation and tests.
+# Evaluation workflow
+- [x] Remove the independent manager review stage and role.
+- [x] Office aggregation and scoped batch forwarding only; CQTT acceptance/reservation.
+- [x] CQTT scores aggregate KPI; council inherits total and edits Tong hop Ki only.
+- [x] Personal template derives council summary and proportional automatic goal scores (bounded 1–5), preserving self scores.
+- [x] CEO corrections, approval, result delivery and signature submission preview.
+- [x] Role/stage validation, field locks, immutable score history and CSV export.
+- [x] TypeScript, workflow tests, UI tests and production build.
