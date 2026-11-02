@@ -16,7 +16,17 @@ export function officeSubmissionSummary(
     e.period === period && (block === "all" || e.block === block) && (!unit || e.unit === unit),
   );
   return {
-    submitted: scope.filter((e) => officeAggregationStatus(e) !== null).length,
+    unassessed: scope.filter((e) => e.step === "self").length,
     total: scope.length,
   };
+}
+
+export function officeUnassessedEvaluations(
+  evaluations: Evaluation[],
+  period: string,
+  block: "all" | Evaluation["block"],
+  unit = "",
+) {
+  return evaluations.filter((e) => e.step === "self" && e.period === period &&
+    (block === "all" || e.block === block) && (!unit || e.unit === unit));
 }

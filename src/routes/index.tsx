@@ -289,9 +289,12 @@ function Index() {
           </div>
 
           {previewRole === "office" && (
-            <div role="status" aria-label="Tiến độ gửi đánh giá" className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b pb-3 text-sm">
-              <span className="text-muted-foreground">Tổng đánh giá đã gửi / Tổng cần đánh giá:</span>
-              <span className="text-lg font-semibold tabular-nums text-primary">{officeSummary.submitted} / {officeSummary.total}</span>
+            <div aria-label="Tiến độ đánh giá" className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b pb-3 text-sm">
+              <span className="text-muted-foreground">Tổng chưa đánh giá / Tổng cần đánh giá:</span>
+              <Button variant="link" asChild className="h-auto p-0 text-lg font-semibold tabular-nums underline underline-offset-4">
+                <Link to="/nhan-vien-chua-danh-gia" search={{ period, block, unit: unitFilter }} aria-label={`Xem ${officeSummary.unassessed} nhân viên chưa đánh giá`}>{officeSummary.unassessed}</Link>
+              </Button>
+              <span className="text-lg font-semibold tabular-nums">/ {officeSummary.total}</span>
             </div>
           )}
 
