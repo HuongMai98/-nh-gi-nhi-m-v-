@@ -9,9 +9,9 @@ import { ASSIGNING_UNIT, type Evaluation } from "@/lib/evaluation";
 
 export const Route = createFileRoute("/nhan-vien-chua-danh-gia")({
   validateSearch: (search: Record<string, unknown>): { period: string; block: "all" | Evaluation["block"]; unit: string } => ({
-    period: typeof search.period === "string" ? search.period : "Quý III/2026",
-    block: search.block === "Khối Cơ quan" || search.block === "Khối Đơn vị" ? search.block : "all",
-    unit: typeof search.unit === "string" ? search.unit : "",
+    period: typeof search["period"] === "string" ? search["period"] : "Quý III/2026",
+    block: search["block"] === "Khối Cơ quan" || search["block"] === "Khối Đơn vị" ? search["block"] : "all",
+    unit: typeof search["unit"] === "string" ? search["unit"] : "",
   }),
   head: () => ({ meta: [
     { title: "Nhân viên chưa đánh giá — vOffice" },
