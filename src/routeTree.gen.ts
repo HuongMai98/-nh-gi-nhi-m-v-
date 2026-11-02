@@ -10,8 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as DanhGiaIdRouteImport } from './routes/danh-gia.$id'
 import { Route as CauHinhLuongDuyetRouteImport } from './routes/cau-hinh-luong-duyet'
+import { Route as DanhGiaIdRouteImport } from './routes/danh-gia.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
