@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
   Bell,
+  ChevronRight,
   Calendar,
   CalendarCheck,
   ClipboardList,
@@ -105,8 +106,8 @@ export function AppShell({
               <span
                 key={t}
                 className={cn(
-                  "whitespace-nowrap rounded-t-xl px-3 py-3 text-sm text-muted-foreground xl:px-6",
-                  t === "Đánh giá" && "bg-card font-medium text-primary",
+                  "whitespace-nowrap rounded-t-xl bg-muted px-3 py-3 text-[15px] text-muted-foreground xl:px-6",
+                  t === "Đánh giá" && "bg-card text-primary",
                 )}
               >
                 {t}
@@ -206,10 +207,10 @@ export function AppShell({
                 <Link to="/" className="hover:text-foreground">
                   Trang chủ
                 </Link>
-                <span>›</span>
+                <ChevronRight className="h-4 w-4" />
                 {crumbs}
               </div>
-              <h1 className="mt-1 text-xl font-semibold">{title}</h1>
+              <h1 className="mt-1 text-[22px] font-medium text-foreground">{title}</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">{actions}</div>
           </div>
