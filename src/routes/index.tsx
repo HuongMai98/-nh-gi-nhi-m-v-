@@ -18,7 +18,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
-  ListChecks as ListChecks,
+  ListChecks,
   Table2,
   PieChart,
   FileSpreadsheet,
