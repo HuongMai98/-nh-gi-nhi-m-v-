@@ -18,8 +18,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
-  ListChecks,
-  Table2,
+  Columns3,
   PieChart,
   FileSpreadsheet,
 } from "lucide-react";
@@ -212,7 +211,7 @@ function Index() {
         )
           .filter(([key]) => (previewRole !== "performer" || key === "list") && (SHOW_APPENDIX_TAB || key !== "appendix"))
           .map(([key, label]) => {
-            const TabIcon = { list: ListChecks, kpi: Table2, ki: PieChart, appendix: FileSpreadsheet }[key];
+            const TabIcon = { list: List, kpi: Columns3, ki: PieChart, appendix: FileSpreadsheet }[key];
             return (
             <button
               role="tab"
@@ -220,7 +219,7 @@ function Index() {
               key={key}
               onClick={() => { setSelectedBatch(undefined); setCqttNotice(""); setView(key); }}
               className={cn(
-                "flex items-center gap-2 px-4 py-3 text-sm",
+                "flex items-center gap-2 px-4 py-3 text-[15px]",
                 activeView === key
                   ? "border-b-2 border-primary font-medium text-primary"
                   : "text-muted-foreground",
