@@ -18,6 +18,10 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  ListChecks as ListChecks,
+  Table2,
+  PieChart,
+  FileSpreadsheet,
 } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
 import { StatusFilterList, type FilterTone } from "@/components/StatusFilterList";
@@ -207,22 +211,26 @@ function Index() {
           ] as const
         )
           .filter(([key]) => (previewRole !== "performer" || key === "list") && (SHOW_APPENDIX_TAB || key !== "appendix"))
-          .map(([key, label]) => (
+          .map(([key, label]) => {
+            const TabIcon = { list: ListChecks, kpi: Table2, ki: PieChart, appendix: FileSpreadsheet }[key];
+            return (
             <button
               role="tab"
               aria-selected={activeView === key}
               key={key}
               onClick={() => { setSelectedBatch(undefined); setCqttNotice(""); setView(key); }}
               className={cn(
-                "px-4 py-3 text-sm",
+                "flex items-center gap-2 px-4 py-3 text-sm",
                 activeView === key
                   ? "border-b-2 border-primary font-medium text-primary"
                   : "text-muted-foreground",
               )}
             >
+              <TabIcon className="h-4 w-4" />
               {label}
             </button>
-          ))}
+            );
+          })}
       </div>
 
       <div className="flex gap-4">
