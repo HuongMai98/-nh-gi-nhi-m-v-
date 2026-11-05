@@ -162,7 +162,7 @@
 
 @layer base {
   /* Icon nét mảnh theo chuẩn vOffice */
-  svg.lucide {
+  :where(svg.lucide) {
     stroke-width: 1.5;
   }
 }

@@ -46,7 +46,7 @@ export function StatusFilterList<K extends string>({
                   checked ? toneClass[o.tone ?? "info"] : "border-border bg-card",
                 )}
               >
-                {checked && <Check className="h-3 w-3 text-primary-foreground" strokeWidth={3} />}
+                {checked && <Check className="h-3 w-3 text-primary-foreground [stroke-width:3.5]" />}
               </span>
               <span className="flex-1">{o.label}</span>
               {o.count !== undefined && <span className="text-xs tabular-nums text-muted-foreground">{o.count}</span>}
