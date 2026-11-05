@@ -18,8 +18,13 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  ListChecks,
+  Table2,
+  PieChart,
+  FileSpreadsheet,
 } from "lucide-react";
 import { AppShell, StatusPill } from "@/components/AppShell";
+import { StatusFilterList, type FilterTone } from "@/components/StatusFilterList";
 import { DEFAULT_NOTIFICATIONS, slaFor, slaLabel } from "@/lib/workflow";
 import {
   ASSIGNING_UNIT,
@@ -206,22 +211,26 @@ function Index() {
           ] as const
         )
           .filter(([key]) => (previewRole !== "performer" || key === "list") && (SHOW_APPENDIX_TAB || key !== "appendix"))
-          .map(([key, label]) => (
+          .map(([key, label]) => {
+            const TabIcon = { list: ListChecks, kpi: Table2, ki: PieChart, appendix: FileSpreadsheet }[key];
+            return (
             <button
               role="tab"
               aria-selected={activeView === key}
               key={key}
               onClick={() => { setSelectedBatch(undefined); setCqttNotice(""); setView(key); }}
               className={cn(
-                "px-4 py-3 text-sm",
+                "flex items-center gap-2 px-4 py-3 text-sm",
                 activeView === key
                   ? "border-b-2 border-primary font-medium text-primary"
                   : "text-muted-foreground",
               )}
             >
+              <TabIcon className="h-4 w-4" />
               {label}
             </button>
-          ))}
+            );
+          })}
       </div>
 
       <div className="flex gap-4">
@@ -243,34 +252,18 @@ function Index() {
               <option key={value}>{value}</option>
             ))}
           </select>
-          {previewRole === "office" ? <div>
-            <div className="mb-3 border-b pb-3 font-medium">Trạng thái tổng hợp</div>
-            <select aria-label="Trạng thái tổng hợp" value={officeStatus} onChange={(event) => setOfficeStatus(event.target.value as OfficeStatus)} className="h-9 w-full rounded-md border bg-card px-2 text-sm">
-              <option value="pending">Chờ tổng hợp</option><option value="completed">Đã tổng hợp</option>
-            </select>
-            <div className="mt-3 text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && (block === "all" || e.block === block) && officeAggregationStatus(e) === officeStatus).length} cá nhân</div>
-          </div> : previewRole === "cqtt" ? <div><div className="mb-3 border-b pb-3 font-medium">Trạng thái rà soát</div><select aria-label="Trạng thái rà soát" className="h-9 w-full rounded-md border bg-card px-2 text-sm" value={cqttFilter} onChange={(e) => { setSelectedBatch(undefined); setCqttFilter(e.target.value as CqttStatus); }}><option value="pending">Chờ CQTT đánh giá</option><option value="report">Đã hoàn tất đánh giá</option><option value="waiting">Chờ CQ/CQĐV phản hồi</option><option value="submitted">Đã trình Hội đồng</option></select></div> : previewRole === "council" ? <div><div className="mb-3 border-b pb-3 font-medium">Trạng thái Hội đồng</div><select aria-label="Trạng thái Hội đồng" value={councilFilter} onChange={(event) => { setSelectedBatch(undefined); setCouncilFilter(event.target.value as CouncilFilter); }} className="h-9 w-full rounded-md border bg-card px-2 text-sm">{COUNCIL_FILTERS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}</select><p className="mt-3 text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && (block === "all" || e.block === block) && councilStatus(e.step, !!e.councilReviewed) === councilFilter).length} hồ sơ</p></div> : previewRole === "ceo" ? <div><div className="mb-3 border-b pb-3 font-medium">Trạng thái phê duyệt</div><select aria-label="Trạng thái phê duyệt" className="h-9 w-full rounded-md border bg-card px-2 text-sm" value={ceoFilter} onChange={(e) => setCeoFilter(e.target.value as CeoFilter)}>{CEO_FILTERS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}</select></div> : <>
-          <div className="mb-3 border-b pb-3 font-medium">{previewRole === "performer" ? "Trạng thái" : "Bước xử lý"}</div>
-          <div className="space-y-3">
-            {FILTER_STEPS.map((s) => (
-              <label key={s.key} className="flex cursor-pointer items-center gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={filter.has(s.key)}
-                  onChange={() => toggle(s.key)}
-                  className="h-4 w-4 accent-primary"
-                />
-                <span>{s.label}</span>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {
-                    evaluations.filter((e) => e.period === period && mainStageOf(e) === s.key)
-                      .length
-                  }
-                </span>
-              </label>
-            ))}
-          </div>
-          </>}
+          {(() => {
+            const scope = evaluations.filter((e) => e.period === period && (block === "all" || e.block === block));
+            const tones: FilterTone[] = ["warning", "info", "danger", "success", "neutral", "info"];
+            const single = <K extends string,>(label: string, opts: readonly { key: K; label: string }[], value: K, set: (k: K) => void, count: (k: K) => number) => (
+              <StatusFilterList label={label} options={opts.map((o, i) => ({ key: o.key, label: o.label, count: count(o.key), tone: tones[i % tones.length] }))} isChecked={(k) => k === value} onToggle={(k) => { setSelectedBatch(undefined); set(k); }} />
+            );
+            if (previewRole === "office") return single("Trạng thái tổng hợp", [{ key: "pending", label: "Chờ tổng hợp" }, { key: "completed", label: "Đã tổng hợp" }] as const, officeStatus, setOfficeStatus, (k) => scope.filter((e) => officeAggregationStatus(e) === k).length);
+            if (previewRole === "cqtt") return single("Trạng thái rà soát", [{ key: "pending", label: "Chờ CQTT đánh giá" }, { key: "report", label: "Đã hoàn tất đánh giá" }, { key: "waiting", label: "Chờ CQ/CQĐV phản hồi" }, { key: "submitted", label: "Đã trình Hội đồng" }] as const, cqttFilter, setCqttFilter, (k) => scope.filter((e) => cqttStatus(e) === k).length);
+            if (previewRole === "council") return single("Trạng thái Hội đồng", COUNCIL_FILTERS, councilFilter, setCouncilFilter, (k) => scope.filter((e) => councilStatus(e.step, !!e.councilReviewed) === k).length);
+            if (previewRole === "ceo") return single("Trạng thái phê duyệt", CEO_FILTERS, ceoFilter, setCeoFilter, (k) => scope.filter((e) => ceoStatus(e.step) === k).length);
+            return <StatusFilterList label={previewRole === "performer" ? "Trạng thái" : "Bước xử lý"} options={FILTER_STEPS.map((s, i) => ({ key: s.key, label: s.label, tone: tones[i % tones.length], count: evaluations.filter((e) => e.period === period && mainStageOf(e) === s.key).length }))} isChecked={(k) => filter.has(k)} onToggle={toggle} />;
+          })()}
         </aside>
 
         <div className="min-w-0 flex-1">
