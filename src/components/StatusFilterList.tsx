@@ -11,7 +11,7 @@ const toneClass: Record<FilterTone, string> = {
   neutral: "border-muted-foreground bg-muted-foreground",
 };
 
-export type StatusFilterOption<K extends string> = { key: K; label: string; count?: number; tone?: FilterTone };
+export type StatusFilterOption<K extends string> = { key: K; label: string; count?: number; tone?: FilterTone | undefined };
 
 /** Danh sách trạng thái dạng checkbox màu theo chuẩn vOffice, dùng chung cho mọi vai trò. */
 export function StatusFilterList<K extends string>({
