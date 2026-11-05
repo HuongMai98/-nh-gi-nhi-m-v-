@@ -18,7 +18,6 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
-  ListChecks,
   Columns3,
   PieChart,
   FileSpreadsheet,
