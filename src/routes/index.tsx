@@ -253,7 +253,7 @@ function Index() {
             if (previewRole === "office") return single("Trạng thái tổng hợp", [{ key: "pending", label: "Chờ tổng hợp" }, { key: "completed", label: "Đã tổng hợp" }] as const, officeStatus, setOfficeStatus, (k) => scope.filter((e) => officeAggregationStatus(e) === k).length);
             if (previewRole === "cqtt") return single("Trạng thái rà soát", [{ key: "pending", label: "Chờ CQTT đánh giá" }, { key: "report", label: "Đã hoàn tất đánh giá" }, { key: "waiting", label: "Chờ CQ/CQĐV phản hồi" }, { key: "submitted", label: "Đã trình Hội đồng" }] as const, cqttFilter, setCqttFilter, (k) => scope.filter((e) => cqttStatus(e) === k).length);
             if (previewRole === "council") return single("Trạng thái Hội đồng", COUNCIL_FILTERS, councilFilter, setCouncilFilter, (k) => scope.filter((e) => councilStatus(e.step, !!e.councilReviewed) === k).length);
-            if (previewRole === "ceo") return single("Trạng thái phê duyệt", CEO_FILTERS, ceoFilter, setCeoFilter, (k) => scope.filter((e) => ceoStatus(e) === k).length);
+            if (previewRole === "ceo") return single("Trạng thái phê duyệt", CEO_FILTERS, ceoFilter, setCeoFilter, (k) => scope.filter((e) => ceoStatus(e.step) === k).length);
             return <StatusFilterList label={previewRole === "performer" ? "Trạng thái" : "Bước xử lý"} options={FILTER_STEPS.map((s, i) => ({ key: s.key, label: s.label, tone: tones[i % tones.length], count: evaluations.filter((e) => e.period === period && mainStageOf(e) === s.key).length }))} isChecked={(k) => filter.has(k)} onToggle={toggle} />;
           })()}
         </aside>
