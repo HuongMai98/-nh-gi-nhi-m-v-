@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useEvaluations } from "@/components/evaluation-context";
 import { ROLES, canConfigureWorkflow, type PreviewRole } from "@/lib/evaluation";
+import { OrgTreePicker } from "@/components/OrgTreePicker";
+import { compactOrgSelection, orgName } from "@/lib/orgs";
 import {
   BLOCKS,
   STAGES,
@@ -37,6 +39,11 @@ import {
   type NotificationConfig,
   type VersionStatus,
   type WorkflowVersion,
+  RETIRED_STAGES,
+  DEFAULT_STAGE_ROLES,
+  defaultHandlerOrgs,
+  ROLE_OPTIONS,
+  withLead,
 } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +64,8 @@ export const Route = createFileRoute("/cau-hinh-luong-duyet")({
 });
 
 /** Bước hiển thị trên màn cấu hình. Gửi kết quả và Trình ký phiếu ĐG luôn chạy cuối luồng, không cấu hình. */
-const CONFIG_STAGES: StageKey[] = STAGE_ORDER.filter((k) => k !== "dispatch" && k !== "sign");
+// Bước cố định hiển thị trong cấu hình: bỏ bước phát hành và bước CQTT rà soát cũ đã gộp vào CQTT chấm điểm.
+const CONFIG_STAGES: StageKey[] = STAGE_ORDER.filter((k) => k !== "dispatch" && k !== "sign" && !RETIRED_STAGES.includes(k));
 /** Cách xử lý đặc thù của một số đích trả về (các đích khác: hồ sơ quay về bước đó kèm lý do). */
 const RETURN_NOTE: Partial<Record<string, string>> = {
   "cqtt>self": "CQĐV/CQ Tiếp thu (cập nhật, gửi CQTT chấm lại) hoặc Bảo lưu (giữ nguyên điểm).",
@@ -487,17 +495,29 @@ function VersionEditor({ id, from }: { id: string; from: string | undefined }) {
                       <div className="mt-1 text-xs text-amber-700">{inStage[key]} phiếu đang ở bước này sẽ xử lý nốt, sau đó bỏ qua bước.</div>
                     )}
                   </td>
-                  <td className="px-3 py-3 whitespace-nowrap">{ROLES[meta.role]}</td>
                   <td className="px-3 py-3">
-                    <select
-                      aria-label={`Đơn vị xử lý ${meta.name}`}
-                      disabled={readOnly || !s.enabled || meta.handlers.length < 2}
-                      className="h-9 w-48 rounded-md border bg-card px-2 text-sm disabled:bg-muted"
-                      value={s.handler}
-                      onChange={(e) => setStage(key, { handler: e.target.value })}
-                    >
-                      {meta.handlers.map((h) => <option key={h}>{h}</option>)}
-                    </select>
+                    <div className="min-w-52 space-y-2">
+                      <RolePicker
+                        stage={key}
+                        value={withLead(key, s.roles ?? DEFAULT_STAGE_ROLES[key])}
+                        disabled={readOnly || !s.enabled}
+                        onChange={(roles) => setStage(key, { roles, ...(key === "council" ? { confirmBy: (s.confirmBy ?? []).filter((r) => roles.includes(r)) } : {}) })}
+                      />
+                    </div>
+                  </td>
+                  <td className="px-3 py-3">
+                    {key === "self"
+                      ? <span className="inline-flex min-h-9 w-56 items-center rounded-md border bg-muted px-2 text-sm text-muted-foreground">Theo đơn vị người thực hiện</span>
+                      : <OrgTreePicker
+                          label={`Đơn vị xử lý ${meta.name}`}
+                          value={s.handlerOrgs ?? defaultHandlerOrgs(draft.block, key)}
+                          disabled={readOnly || !s.enabled}
+                          onChange={(orgs) => setStage(key, {
+                            handlerOrgs: orgs,
+                            // Bước Văn phòng thẩm định: tên đơn vị chọn được dùng làm nhãn người xử lý trên tiến trình.
+                            ...(key === "office" && orgs.length ? { handler: compactOrgSelection(orgs).map(orgName).join(", ") } : {}),
+                          })}
+                        />}
                   </td>
                   <td className="px-3 py-3">
                     <label className="flex items-center gap-2 whitespace-nowrap">
@@ -679,6 +699,39 @@ function ReturnPicker({
               {STAGES[target].name}
               <span className="block text-xs text-muted-foreground">{handlerOf(target)}</span>
             </span>
+          </label>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Chọn nhiều vai trò tham gia bước; vai trò chủ trì luôn có, không bỏ được. */
+function RolePicker({ stage, value, disabled, onChange }: { stage: StageKey; value: PreviewRole[]; disabled: boolean; onChange: (next: PreviewRole[]) => void }) {
+  const lead = STAGES[stage].role;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" disabled={disabled} aria-label={`Vai trò thao tác — ${STAGES[stage].name}`} className="flex min-h-9 w-56 items-start justify-between gap-2 rounded-md border bg-card px-2 py-1.5 text-left text-sm disabled:bg-muted disabled:text-muted-foreground">
+          <span className="flex flex-wrap gap-1">
+            {value.map((r) => <span key={r} className={cn("rounded px-1.5 py-0.5 text-xs", r === lead ? "bg-primary/10 font-medium text-primary" : "bg-muted text-foreground")}>{ROLES[r]}</span>)}
+          </span>
+          <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 opacity-60" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 bg-card p-1">
+        {ROLE_OPTIONS.map((r) => (
+          <label key={r} className={cn("flex items-center gap-2 rounded px-2 py-1.5 text-sm", r === lead ? "cursor-default" : "cursor-pointer hover:bg-accent")}>
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-primary"
+              aria-label={`${STAGES[stage].name}: ${ROLES[r]}`}
+              checked={value.includes(r)}
+              disabled={r === lead}
+              onChange={(e) => onChange(withLead(stage, e.target.checked ? [...value, r] : value.filter((x) => x !== r)))}
+            />
+            <span className="flex-1">{ROLES[r]}</span>
+            {r === lead && <span className="text-[11px] text-primary">Chủ trì</span>}
           </label>
         ))}
       </PopoverContent>

@@ -4,9 +4,9 @@ import type { Evaluation, PreviewRole, Step } from "./evaluation";
 export type Block = Evaluation["block"];
 export const BLOCKS: Block[] = ["Khối Cơ quan", "Khối Đơn vị"];
 
-export type StageKey = "self" | "office" | "cqtt" | "council" | "ceo" | "dispatch" | "sign";
+export type StageKey = "self" | "office" | "support" | "cqtt" | "council" | "ceo" | "dispatch" | "sign";
 /** Thứ tự bước cố định theo phụ thuộc dữ liệu: điểm tự ĐG → điểm CQTT → Ki CQTT → phê duyệt → phát hành. */
-export const STAGE_ORDER: StageKey[] = ["self", "office", "cqtt", "council", "ceo", "dispatch", "sign"];
+export const STAGE_ORDER: StageKey[] = ["self", "office", "support", "cqtt", "council", "ceo", "dispatch", "sign"];
 
 export type StageConfig = {
   key: StageKey;
@@ -17,13 +17,46 @@ export type StageConfig = {
   slaDays: number;
   /** Các bước được phép trả về (đứng trước, đang bật). Rỗng = không cho trả về. Người xử lý chọn 1 bước khi trả về. */
   returnTo: StageKey[];
+  /** Đơn vị xử lý chọn theo cây tổ chức (id VHR_ORG, chỉ lá). Rỗng ở bước Tự đánh giá = theo đơn vị người thực hiện. */
+  handlerOrgs?: string[];
+  /** Vai trò tham gia bước: vai trò chủ trì (STAGES[key].role) luôn có; các vai trò phối hợp do quản trị chọn thêm. */
+  roles?: PreviewRole[];
+  /** Bước CQTT: bộ phận phải xác nhận Tổng hợp KI (cả lô) trước khi Văn phòng trình ký GĐ. Rỗng = không cần xác nhận. */
+  confirmBy?: PreviewRole[];
+  /** Bước CQTT: bộ phận xác nhận được Gửi điều chỉnh cho Văn phòng (CQTT). */
+  confirmCanAdjust?: boolean;
 };
+/** Vai trò có thể chọn tham gia các bước (trừ Quản trị hệ thống và CQTT rà soát cũ). */
+export const ROLE_OPTIONS: PreviewRole[] = ["performer", "office", "support_office", "politics", "hr", "strategy", "council", "ceo"];
+/** Vai trò mặc định của từng bước (vai trò đầu tiên là chủ trì). */
+export const DEFAULT_STAGE_ROLES: Record<StageKey, PreviewRole[]> = {
+  self: ["performer"],
+  office: ["office"],
+  support: ["support_office", "politics", "hr", "strategy"],
+  cqtt: ["cqtt"],
+  council: ["council", "politics"],
+  ceo: ["ceo"],
+  dispatch: ["office"],
+  sign: ["performer"],
+};
+/** Đơn vị xử lý mặc định theo bước/Khối. */
+export function defaultHandlerOrgs(block: Block, key: StageKey): string[] {
+  const lead = block === "Khối Cơ quan" ? "van-phong" : "ban-chien-luoc";
+  switch (key) {
+    case "office": case "dispatch": return [lead];
+    case "support": return ["van-phong", "co-quan-chinh-tri", "ban-to-chuc-nhan-luc", "ban-chien-luoc"];
+    case "cqtt": case "council": return ["van-phong", "co-quan-chinh-tri"];
+    case "ceo": return ["ban-giam-doc"];
+    default: return [];
+  }
+}
+const DEFAULT_COUNCIL_CONFIRM = { confirmBy: ["politics"] as PreviewRole[], confirmCanAdjust: true };
 export type BranchConfig = {
   /** GĐ điều chỉnh trực tiếp điểm/Ki trước khi phê duyệt. */
   ceoDirectAdjust: boolean;
 };
 /** Bước có thể cấu hình trả về, và các bước có thể là đích trả về. */
-export const RETURNABLE: StageKey[] = ["office", "cqtt", "council", "ceo"];
+export const RETURNABLE: StageKey[] = ["office", "support", "cqtt", "council", "ceo"];
 export const RETURN_TARGETS: StageKey[] = ["self", "office", "cqtt", "council"];
 /** Bước duyệt tùy chỉnh chèn sau một bước cố định: chỉ xem và Duyệt / Trả về. */
 export type CustomStage = {
@@ -58,7 +91,7 @@ export type WorkflowConfig = {
   updatedAt?: string;
 };
 /** Bước cố định có thể đặt bước tùy chỉnh phía sau. */
-export const CUSTOM_ANCHORS: StageKey[] = ["self", "office", "cqtt", "council", "ceo"];
+export const CUSTOM_ANCHORS: StageKey[] = ["self", "office", "support", "council", "ceo"];
 
 export const STAGES: Record<
   StageKey,
@@ -73,16 +106,23 @@ export const STAGES: Record<
     steps: ["self"],
   },
   office: {
-    name: "Thẩm định phiếu",
+    name: "Văn phòng thẩm định",
     role: "office",
     required: false,
-    description: "Văn phòng thẩm định phiếu CQĐV/CQ gửi; có thể yêu cầu điều chỉnh trước khi tổng hợp.",
+    description: "Thẩm định phiếu CQĐV/CQ gửi, tổng hợp đánh giá rồi gửi Tổ giúp việc; được gửi điều chỉnh về CQĐV/CQ.",
     handlers: ["Văn phòng", "Ban Chiến lược", "Ban Tổ chức lao động"],
-    // Gồm cả bước Tổ giúp việc đang đánh giá sau khi Văn phòng thẩm định.
-    steps: ["office", "support"],
+    steps: ["office"],
+  },
+  support: {
+    name: "Tổ giúp việc đánh giá",
+    role: "support_office",
+    required: false,
+    description: "Văn phòng (đại diện) tổng hợp và gửi CQTT; Cơ quan Chính trị, Tổ chức Nhân lực, Ban Chiến lược cho ý kiến/xác nhận. Cả 4 bộ phận được gửi điều chỉnh về CQĐV/CQ.",
+    handlers: ["Tổ giúp việc"],
+    steps: ["support"],
   },
   cqtt: {
-    name: "Rà soát, chấm điểm",
+    name: "Rà soát, chấm điểm (luồng cũ)",
     role: "cqtt",
     required: false,
     description: "CQTT chấm điểm trọng tâm/chức năng, có thể gửi điều chỉnh và tổng hợp báo cáo.",
@@ -93,7 +133,7 @@ export const STAGES: Record<
     name: "CQTT chấm điểm, tính Ki",
     role: "council",
     required: false,
-    description: "CQTT (Văn phòng · Cơ quan Chính trị) chấm từng công việc, tổng hợp KI, xác nhận tuân thủ và trình ký GĐ.",
+    description: "Văn phòng (CQTT) chấm từng công việc, xác nhận tuân thủ, tổng hợp KI; vai trò phối hợp (mặc định Cơ quan Chính trị) xác nhận cả lô rồi Văn phòng trình ký GĐ.",
     handlers: ["CQTT"],
     steps: ["council", "council_adjust"],
   },
@@ -127,12 +167,12 @@ export function stageOf(step: Step): StageKey {
   return STAGE_ORDER.find((key) => STAGES[key].steps.includes(step)) ?? "self";
 }
 
-const DEFAULT_RETURN: Partial<Record<StageKey, StageKey[]>> = { office: ["self"], ceo: ["council"] };
+const DEFAULT_RETURN: Partial<Record<StageKey, StageKey[]>> = { office: ["self"], support: ["self"], ceo: ["council"] };
 /** Bước "Rà soát, chấm điểm" cũ của CQTT đã gộp vào bước CQTT chấm điểm, tính Ki (không còn gửi Hội đồng). */
 export const RETIRED_STAGES: StageKey[] = ["cqtt"];
 export function defaultWorkflow(block: Block): WorkflowConfig {
   const unit = block === "Khối Cơ quan" ? "Văn phòng" : "Ban Chiến lược";
-  const sla: Record<StageKey, number> = { self: 7, office: 3, cqtt: 5, council: 5, ceo: 3, dispatch: 3, sign: 5 };
+  const sla: Record<StageKey, number> = { self: 7, office: 3, support: 3, cqtt: 5, council: 5, ceo: 3, dispatch: 3, sign: 5 };
   return {
     block,
     stages: STAGE_ORDER.map((key) => ({
@@ -141,6 +181,9 @@ export function defaultWorkflow(block: Block): WorkflowConfig {
       handler: key === "office" || key === "dispatch" ? unit : STAGES[key].handlers[0]!,
       slaDays: sla[key],
       returnTo: [...(DEFAULT_RETURN[key] ?? [])],
+      roles: [...DEFAULT_STAGE_ROLES[key]],
+      handlerOrgs: defaultHandlerOrgs(block, key),
+      ...(key === "council" ? { confirmBy: [...DEFAULT_COUNCIL_CONFIRM.confirmBy], confirmCanAdjust: DEFAULT_COUNCIL_CONFIRM.confirmCanAdjust } : {}),
     })),
     branches: { ceoDirectAdjust: false },
     customStages: [],
@@ -175,7 +218,9 @@ export function upgradeWorkflow(raw: WorkflowConfig & { branches: Partial<Branch
       const returnTo: StageKey[] = key === "office" && !configuredReturn.includes("self")
         ? [...configuredReturn, "self"]
         : configuredReturn;
-      return { ...s, ...(key === "ceo" ? { enabled: true, handler: "GĐ" } : {}), returnTo };
+      const confirm = key === "council" ? { confirmBy: [...(s.confirmBy ?? DEFAULT_COUNCIL_CONFIRM.confirmBy)], confirmCanAdjust: s.confirmCanAdjust ?? DEFAULT_COUNCIL_CONFIRM.confirmCanAdjust } : {};
+      const roles = withLead(key, s.roles ?? DEFAULT_STAGE_ROLES[key]);
+      return { ...s, ...(key === "ceo" ? { enabled: true, handler: "GĐ" } : {}), returnTo, roles, handlerOrgs: [...(s.handlerOrgs ?? defaultHandlerOrgs(raw.block, key))], ...confirm };
     }),
     branches: { ceoDirectAdjust: false },
     customStages: (raw.customStages ?? []).map((s) => ({ ...s, returnTo: [...(s.returnTo ?? [])] })),
@@ -185,7 +230,7 @@ export function upgradeWorkflow(raw: WorkflowConfig & { branches: Partial<Branch
 
 export const cloneWorkflow = (c: WorkflowConfig): WorkflowConfig => ({
   ...c,
-  stages: c.stages.map((s) => ({ ...s, returnTo: [...s.returnTo] })),
+  stages: c.stages.map((s) => ({ ...s, returnTo: [...s.returnTo], ...(s.confirmBy ? { confirmBy: [...s.confirmBy] } : {}), ...(s.roles ? { roles: [...s.roles] } : {}), ...(s.handlerOrgs ? { handlerOrgs: [...s.handlerOrgs] } : {}) })),
   branches: { ...c.branches },
   customStages: (c.customStages ?? []).map((s) => ({ ...s, returnTo: [...s.returnTo] })),
   notifications: { ...DEFAULT_NOTIFICATIONS, ...(c.notifications ?? {}) },
@@ -208,6 +253,7 @@ export function validateWorkflow(c: WorkflowConfig): string[] {
       if (!Number.isInteger(s.slaDays) || s.slaDays < 0 || s.slaDays > 60)
         errors.push(`Hạn xử lý bước "${STAGES[key].name}" phải là số ngày nguyên 0–60.`);
       if (!s.handler.trim()) errors.push(`Chọn đơn vị xử lý cho bước "${STAGES[key].name}".`);
+      if (s.enabled && key !== "self" && key !== "sign" && s.handlerOrgs && !s.handlerOrgs.length) errors.push(`Chọn đơn vị xử lý cho bước "${STAGES[key].name}".`);
     }
   }
   if (!on("cqtt") && !on("council") && !on("ceo"))
@@ -240,7 +286,11 @@ export function normalizeBranches(c: WorkflowConfig): WorkflowConfig {
       enabled: STAGES[s.key].required ? true : RETIRED_STAGES.includes(s.key) ? false : s.enabled,
       // Gửi kết quả do chính đơn vị tổng hợp đầu vào thực hiện.
       handler: s.key === "dispatch" ? (c.stages.find((x) => x.key === "office")?.handler ?? s.handler) : s.handler,
+      ...(s.key === "dispatch" ? { handlerOrgs: [...(c.stages.find((x) => x.key === "office")?.handlerOrgs ?? s.handlerOrgs ?? [])] } : {}),
       returnTo: s.returnTo.filter((t) => returnOptions(c, s.key).includes(t)),
+      roles: withLead(s.key, s.roles ?? DEFAULT_STAGE_ROLES[s.key]),
+      // Bộ phận xác nhận phải là vai trò đang tham gia bước CQTT.
+      ...(s.key === "council" && s.confirmBy ? { confirmBy: s.confirmBy.filter((r) => withLead(s.key, s.roles ?? DEFAULT_STAGE_ROLES[s.key]).includes(r) && r !== STAGES[s.key].role) } : {}),
     })),
     branches: { ceoDirectAdjust: false },
     customStages: (c.customStages ?? []).map((cs) => ({ ...cs, returnTo: cs.returnTo.filter((t) => customReturnOptions(c, cs).includes(t)) })),
@@ -358,6 +408,19 @@ export const customStageOf = (block: Block, id: string | undefined): CustomStage
   id ? getWorkflow(block).customStages?.find((s) => s.id === id) : undefined;
 export const notificationsFor = (block: Block): NotificationConfig => ({ ...DEFAULT_NOTIFICATIONS, ...(getWorkflow(block).notifications ?? {}) });
 export const handlerFor = (block: Block, key: StageKey) => stageConfig(block, key).handler;
+/** Vai trò chủ trì luôn đứng đầu; giữ thứ tự theo ROLE_OPTIONS, bỏ trùng. */
+export function withLead(key: StageKey, roles: PreviewRole[]): PreviewRole[] {
+  const lead = STAGES[key].role;
+  return [lead, ...ROLE_OPTIONS.filter((r) => r !== lead && roles.includes(r))];
+}
+/** Vai trò tham gia bước theo cấu hình Khối. */
+export const stageRoles = (block: Block, key: StageKey): PreviewRole[] => withLead(key, stageConfig(block, key).roles ?? DEFAULT_STAGE_ROLES[key]);
+/** Bộ phận phải xác nhận Tổng hợp KI trước khi trình ký GĐ (theo cấu hình bước CQTT). */
+export const councilConfirmers = (block: Block): PreviewRole[] => {
+  // Các vai trò phối hợp của bước CQTT đều phải xác nhận cả lô Tổng hợp KI trước khi trình ký GĐ.
+  return stageRoles(block, "council").filter((r) => r !== "council");
+};
+export const councilConfirmCanAdjust = (block: Block) => stageConfig(block, "council").confirmCanAdjust ?? DEFAULT_COUNCIL_CONFIRM.confirmCanAdjust;
 /** Các bước được phép trả về từ bước `key` (rỗng = không cho trả về). */
 export const returnTargets = (block: Block, key: StageKey): StageKey[] => stageConfig(block, key).returnTo ?? [];
 /** Bước đích: bước người xử lý chọn (null nếu không được phép); không chọn thì lấy bước đầu tiên được phép. */
@@ -368,7 +431,7 @@ export function resolveReturn(block: Block, key: StageKey, chosen?: StageKey): S
 }
 /** Nhãn nút trả về theo bước nguồn/đích. */
 export function returnLabel(block: Block, from: StageKey, to: StageKey): string {
-  if (from === "office" && to === "self") return "Yêu cầu CQ/CQĐV điều chỉnh";
+  if ((from === "office" || from === "support") && to === "self") return "Gửi điều chỉnh";
   if (from === "cqtt" && to === "self") return "Gửi điều chỉnh CQ/CQĐV";
   if (from === "ceo" && to === "council") return "Yêu cầu CQTT điều chỉnh";
   return `Trả về ${handlerFor(block, to)}`;

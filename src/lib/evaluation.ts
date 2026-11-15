@@ -1,4 +1,4 @@
-import { customStageOf, handlerFor, nextNode, resolveReturn, returnTargets, stageOf, type FlowNode, type StageKey } from "./workflow.ts";
+import { councilConfirmCanAdjust, councilConfirmers, stageRoles, customStageOf, handlerFor, isStageEnabled, nextNode, resolveReturn, returnTargets, stageOf, type FlowNode, type StageKey } from "./workflow.ts";
 export type Step =
   | "self"
   | "office"
@@ -44,6 +44,10 @@ export const SUPPORT_TEAM: { role: PreviewRole; name: string; lead?: boolean }[]
 export const isSupportRole = (role: PreviewRole) => SUPPORT_TEAM.some((m) => m.role === role);
 /** Bộ phận cho ý kiến (không gồm Văn phòng đại diện). */
 export const isSupportCommenter = (role: PreviewRole) => isSupportRole(role) && role !== "support_office";
+/** Vai trò tham gia bước Tổ giúp việc theo cấu hình Khối (Văn phòng (Tổ giúp việc) chủ trì). */
+export const isSupportMemberOf = (block: Evaluation["block"], role: PreviewRole) => stageRoles(block, "support").includes(role);
+/** Bộ phận cho ý kiến ở bước Tổ giúp việc theo cấu hình Khối (trừ vai trò chủ trì). */
+export const isSupportCommenterOf = (block: Evaluation["block"], role: PreviewRole) => isSupportMemberOf(block, role) && role !== "support_office";
 export type SupportOpinion = { role: PreviewRole; dept: string; note: string; at: string; actorName?: string; confirmed?: boolean };
 /** Chỉ Quản trị hệ thống được cấu hình luồng duyệt. */
 export const canConfigureWorkflow = (role: PreviewRole) => role === "admin";
@@ -85,7 +89,7 @@ export const MAIN_STEPS = [
   { key: "approved", label: "Đã phê duyệt", actor: "CQTT → VP/Ban CL → CQĐV/CQ" },
 ] as const;
 export type MainStage = (typeof MAIN_STEPS)[number]["key"];
-const MAIN_OF_STAGE: Record<StageKey, MainStage> = { self: "self", office: "office", cqtt: "council", council: "council", ceo: "ceo", dispatch: "approved", sign: "approved" };
+const MAIN_OF_STAGE: Record<StageKey, MainStage> = { self: "self", office: "office", support: "support", cqtt: "council", council: "council", ceo: "ceo", dispatch: "approved", sign: "approved" };
 /** Nhóm trạng thái chính của hồ sơ; bước tùy chỉnh thuộc nhóm của bước đặt trước nó. */
 export function mainStageOf(e: Evaluation): MainStage {
   if (e.step !== "custom") return mainStage(e.step);
@@ -180,6 +184,14 @@ export type Evaluation = {
   cqttFunction?: number | undefined;
   /** CQTT đã tổng hợp điểm nhóm từ chi tiết đánh giá từng công việc. */
   cqttSummarized?: boolean | undefined;
+  /** Bộ phận xác nhận (mặc định Cơ quan Chính trị) đã xác nhận Tổng hợp KI cả lô: Văn phòng (CQTT) mới được trình ký GĐ. */
+  councilConfirmed?: { role: PreviewRole; at: string; actorName?: string } | undefined;
+  /** Từng bộ phận đã xác nhận (khi cấu hình nhiều bộ phận, đủ tất cả mới có councilConfirmed). */
+  councilConfirmations?: { role: PreviewRole; at: string; actorName?: string }[] | undefined;
+  /** Bộ phận xác nhận gửi điều chỉnh cho Văn phòng (CQTT); xoá khi xác nhận lại. */
+  councilAdjustRequest?: { role: PreviewRole; note: string; at: string; actorName?: string } | undefined;
+  /** Văn phòng thẩm định đã bấm Tổng hợp đánh giá: phiếu có dữ liệu ở tab Tổng hợp đánh giá. */
+  officeSummarized?: boolean | undefined;
   cqttAdjustmentPercent?: number | undefined;
   proposedKi?: Ki | undefined;
   reviewAssistant?: string;
@@ -447,6 +459,44 @@ export function summarizeCqtt(e: Evaluation, role: PreviewRole, at: string): Eva
   const next = { ...e, ...groups, cqttSummarized: true };
   return record(e, next, role, "Tổng hợp đánh giá", "Tổng hợp từ chi tiết đánh giá từng công việc", at);
 }
+/** Phiếu ở bước CQTT đã tổng hợp KI nhưng chưa được bộ phận xác nhận đồng ý → chưa được trình ký GĐ. */
+export const needsCouncilConfirm = (e: Evaluation) => councilConfirmers(e.block).length > 0 && !e.councilConfirmed;
+/** Trạng thái xác nhận của lô Tổng hợp KI. */
+export type CouncilConfirmState = "none" | "pending" | "confirmed" | "adjust";
+export function councilConfirmState(e: Evaluation): CouncilConfirmState {
+  if (!councilConfirmers(e.block).length) return "none";
+  if (e.councilConfirmed) return "confirmed";
+  return e.councilAdjustRequest ? "adjust" : "pending";
+}
+function assertCouncilConfirmer(e: Evaluation, role: PreviewRole) {
+  if (!["council", "council_adjust"].includes(e.step) || !e.councilSummaryCreated) throw new Error(`${e.id}: chỉ xác nhận phiếu CQTT đã tổng hợp KI, chưa trình ký.`);
+  if (!councilConfirmers(e.block).includes(role)) throw new Error(`${ROLES[role]} không có quyền xác nhận Tổng hợp KI của ${e.block}.`);
+}
+/** Bộ phận xác nhận đồng ý Tổng hợp KI (thao tác cả lô gọi cho từng phiếu). */
+export function confirmCouncilSummary(e: Evaluation, role: PreviewRole, at: string, actorName?: string): Evaluation {
+  assertCouncilConfirmer(e, role);
+  const { councilAdjustRequest: _a, ...rest } = e;
+  const mine = { role, at, ...(actorName ? { actorName } : {}) };
+  const confirmations = [...(e.councilConfirmations ?? []).filter((c) => c.role !== role), mine];
+  const all = councilConfirmers(e.block).every((r) => confirmations.some((c) => c.role === r));
+  return record(e, { ...rest, councilConfirmations: confirmations, councilConfirmed: all ? mine : undefined }, role, `Xác nhận Tổng hợp KI — ${ROLES[role]}`, "", at);
+}
+/** Bộ phận xác nhận không đồng ý: gửi điều chỉnh cho Văn phòng (CQTT); phiếu vẫn ở bước CQTT, không trả về. */
+export function requestCouncilAdjust(e: Evaluation, role: PreviewRole, note: string, at: string, actorName?: string): Evaluation {
+  assertCouncilConfirmer(e, role);
+  if (!councilConfirmCanAdjust(e.block)) throw new Error(`${ROLES[role]} không có quyền gửi điều chỉnh ở bước CQTT.`);
+  const text = note.trim();
+  if (!text) throw new Error("Vui lòng nhập nội dung cần Văn phòng (CQTT) điều chỉnh.");
+  const { councilConfirmed: _c, councilConfirmations: _cs, ...rest } = e;
+  return record(e, { ...rest, councilAdjustRequest: { role, note: text, at, ...(actorName ? { actorName } : {}) } }, role, "Gửi điều chỉnh — Văn phòng (CQTT)", text, at);
+}
+/** Tab Tổng hợp đánh giá của Văn phòng thẩm định chỉ có dữ liệu sau khi bấm Tổng hợp đánh giá. */
+export const officeInSummary = (e: Evaluation) => e.step !== "office" || !!e.officeSummarized;
+export function summarizeOffice(e: Evaluation, role: PreviewRole, at: string): Evaluation {
+  if (role !== "office" || e.step !== "office") throw new Error("Chỉ Văn phòng thẩm định tổng hợp phiếu đang chờ thẩm định.");
+  if (e.officeSummarized) return e;
+  return record(e, { ...e, officeSummarized: true }, role, "Tổng hợp đánh giá", "", at);
+}
 export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: string): Evaluation {
   const { returnStage: _returnStage, ...patch } = draft;
   if (
@@ -536,6 +586,8 @@ export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: st
   }
   if (next.proposedKi !== undefined && !["A+", "A", "B", "C", "D", "K"].includes(next.proposedKi))
     throw new Error("Đề xuất Ki không hợp lệ.");
+  // Văn phòng (CQTT) sửa điểm/tuân thủ sau khi đã được xác nhận thì cần bộ phận xác nhận lại.
+  if (role === "council" && next.councilConfirmations?.length && JSON.stringify({ ...next, updated: "" }) !== JSON.stringify({ ...e, updated: "" })) { delete next.councilConfirmed; delete next.councilConfirmations; }
   if (cqttTotal(next) !== null && cqttTotal(next)! > 5)
     throw new Error("Tổng điểm CQTT không được vượt 5.");
   if (role === "cqtt") {
@@ -591,6 +643,8 @@ export function enterStage(e: Evaluation, key: StageKey): Evaluation {
   switch (key) {
     case "office":
       return { ...e, step: "office" };
+    case "support":
+      return { ...e, step: "support", supportOpinions: [] };
     case "cqtt":
       return { ...e, step: "cqtt", note: "" };
     case "council": {
@@ -624,7 +678,7 @@ function returnTo(e: Evaluation, role: PreviewRole, from: StageKey | "custom", c
   if (!reason) throw new Error("Vui lòng nhập lý do trả về.");
   const step: Step = target === "self" ? "self" : target === "office" ? "office" : target === "cqtt" ? "cqtt" : "council";
   const { response: _r, responseNote: _n, responseBaseline: _b, ...rest } = e;
-  const next: Evaluation = { ...rest, step, customStageId: undefined, customAfter: undefined, note: reason, officeReturnPending: from === "office" && target === "self", ...(target === "self" || target === "office" ? { councilSummaryCreated: false } : {}) };
+  const next: Evaluation = { ...rest, step, customStageId: undefined, customAfter: undefined, note: reason, officeReturnPending: (from === "office" || from === "support") && target === "self", ...(target === "self" || target === "office" ? { councilSummaryCreated: false } : {}), councilConfirmed: undefined, councilConfirmations: undefined, councilAdjustRequest: undefined };
   return record(e, next, role, `Trả về ${handlerFor(e.block, target)}`, reason, at);
 }
 export function transition(
@@ -634,7 +688,7 @@ export function transition(
   patch: Draft,
   at: string,
 ): Evaluation {
-  if (roleOf(e) !== role && !(e.step === "support" && isSupportRole(role) && action === "return"))
+  if (roleOf(e) !== role && !(e.step === "support" && isSupportMemberOf(e.block, role) && action === "return"))
     throw new Error("Vai trò không được thực hiện bước này.");
   const reason = (patch.note ?? e.note ?? "").trim();
   const requireReason = () => {
@@ -653,13 +707,14 @@ export function transition(
     next = { ...advance(next, { kind: "fixed", key: "self" }), selfSubmittedAt: at, officeReturnPending: false };
   } else if (e.step === "office") {
     // Văn phòng thẩm định xong → Tổ giúp việc đang đánh giá.
-    if (action === "send") return record(e, { ...e, step: "support", supportOpinions: [] }, role, "Gửi tổ giúp việc", "", at);
+    // Văn phòng thẩm định xong → bước bật kế tiếp (mặc định Tổ giúp việc).
+    if (action === "send") return record(e, advance(e, { kind: "fixed", key: "office" }), role, isStageEnabled(e.block, "support") ? "Gửi tổ giúp việc" : "Gửi đánh giá", "", at);
     else if (action === "return") return returnTo(e, role, "office", patch.returnStage, reason, at);
     else throw new Error("Thao tác không hợp lệ.");
   } else if (e.step === "support") {
     // Văn phòng (đại diện Tổ giúp việc) tổng hợp và gửi CQTT; mọi bộ phận được gửi điều chỉnh CQ/CQĐV.
-    if (action === "send") next = advance(e, { kind: "fixed", key: "office" });
-    else if (action === "return") return returnTo(e, role, "office", patch.returnStage, reason, at);
+    if (action === "send") next = advance(e, { kind: "fixed", key: "support" });
+    else if (action === "return") return returnTo(e, role, "support", patch.returnStage, reason, at);
     else throw new Error("Thao tác không hợp lệ.");
   } else if (e.step === "cqtt" || (e.step === "cqtt_report" && action === "request")) {
     // Gửi điều chỉnh được thực hiện ở màn Tổng hợp đánh giá, kể cả phiếu đã Hoàn tất đánh giá.
@@ -725,6 +780,7 @@ export function transition(
     return record(e, { ...e, councilReviewed: true }, role, "Hoàn tất đánh giá", "Chờ tổng hợp KI từ danh sách CQTT đã đánh giá.", at);
   } else if (["council", "council_adjust"].includes(e.step) && action === "submit") {
     if (e.councilTaskScored && (!e.councilReviewed || !e.councilSummaryCreated)) throw new Error("Hãy hoàn tất đánh giá và tổng hợp KI từ danh sách CQTT đã đánh giá trước khi trình GĐ.");
+    if (needsCouncilConfirm(e)) throw new Error(`${e.id}: chờ ${councilConfirmers(e.block).map((r) => ROLES[r]).join(", ")} xác nhận Tổng hợp KI trước khi trình ký GĐ.`);
     if (kiError(e)) throw new Error(kiError(e));
     if (!e.locationCompliance || !e.laborCompliance)
       throw new Error("Vui lòng xác nhận đánh giá tuân thủ.");
@@ -754,24 +810,24 @@ export function receiveDirectorSigningResult(e: Evaluation, outcome: "approved" 
   if (outcome === "approved" && kiError(e)) throw new Error(kiError(e));
   const next: Evaluation = outcome === "approved"
     ? { ...e, step: "done", directorSigningStatus: "approved", approvedScore: e.councilScore, approvedKi: e.ki }
-    : { ...e, step: "council", directorSigningStatus: "returned", councilReviewed: false, councilSummaryCreated: false, note: reason.trim(), approvedScore: undefined, approvedKi: undefined };
+    : { ...e, step: "council", directorSigningStatus: "returned", councilReviewed: false, councilSummaryCreated: false, councilConfirmed: undefined, councilConfirmations: undefined, councilAdjustRequest: undefined, note: reason.trim(), approvedScore: undefined, approvedKi: undefined };
   return record(e, next, "ceo", outcome === "approved" ? "GĐ phê duyệt trình ký" : "GĐ trả lại trình ký", reason.trim(), at);
 }
 
 /** Bộ phận Tổ giúp việc đang đánh giá (không bắt buộc); gửi lại sẽ thay ý kiến trước của bộ phận đó. */
 export function supportComment(e: Evaluation, role: PreviewRole, note: string, at: string, actorName?: string): Evaluation {
-  if (e.step !== "support" || !isSupportCommenter(role)) throw new Error("Chỉ bộ phận Tổ giúp việc đang đánh giá khi phiếu ở bước Tổ giúp việc.");
+  if (e.step !== "support" || !isSupportCommenterOf(e.block, role)) throw new Error("Chỉ bộ phận Tổ giúp việc đang đánh giá khi phiếu ở bước Tổ giúp việc.");
   const text = note.trim();
   if (!text) throw new Error("Vui lòng nhập nội dung ý kiến.");
-  const dept = SUPPORT_TEAM.find((m) => m.role === role)!.name;
+  const dept = SUPPORT_TEAM.find((m) => m.role === role)?.name ?? ROLES[role];
   const prev = supportOpinionOf(e, role);
   const opinions = [...(e.supportOpinions ?? []).filter((o) => o.role !== role), { role, dept, note: text, at, ...(actorName ? { actorName } : {}), ...(prev?.confirmed ? { confirmed: true } : {}) }];
   return record(e, { ...e, supportOpinions: opinions }, role, `Cho ý kiến — ${dept}`, text, at);
 }
 /** Bộ phận Tổ giúp việc xác nhận đánh giá (kèm ý kiến nếu có). */
 export function supportConfirm(e: Evaluation, role: PreviewRole, note: string, at: string, actorName?: string): Evaluation {
-  if (e.step !== "support" || !isSupportCommenter(role)) throw new Error("Chỉ bộ phận Tổ giúp việc xác nhận khi phiếu ở bước Tổ giúp việc.");
-  const dept = SUPPORT_TEAM.find((m) => m.role === role)!.name;
+  if (e.step !== "support" || !isSupportCommenterOf(e.block, role)) throw new Error("Chỉ bộ phận Tổ giúp việc xác nhận khi phiếu ở bước Tổ giúp việc.");
+  const dept = SUPPORT_TEAM.find((m) => m.role === role)?.name ?? ROLES[role];
   const text = note.trim() || supportOpinionOf(e, role)?.note || "";
   const opinions = [...(e.supportOpinions ?? []).filter((o) => o.role !== role), { role, dept, note: text, at, confirmed: true, ...(actorName ? { actorName } : {}) }];
   return record(e, { ...e, supportOpinions: opinions }, role, `Xác nhận đánh giá — ${dept}`, text, at);
@@ -781,7 +837,7 @@ export function supportConfirm(e: Evaluation, role: PreviewRole, note: string, a
  * Bộ phận Tổ giúp việc ở bước Tổ giúp việc: ý kiến đồng thời ghi nhận vào khung Ý kiến Tổ giúp việc.
  */
 export function addComment(e: Evaluation, role: PreviewRole, note: string, at: string, actorName?: string): Evaluation {
-  if (e.step === "support" && isSupportCommenter(role)) return supportComment(e, role, note, at, actorName);
+  if (e.step === "support" && isSupportCommenterOf(e.block, role)) return supportComment(e, role, note, at, actorName);
   const text = note.trim();
   if (!text) throw new Error("Vui lòng nhập nội dung ý kiến.");
   return record(e, e, role, "Ý kiến", text, at);

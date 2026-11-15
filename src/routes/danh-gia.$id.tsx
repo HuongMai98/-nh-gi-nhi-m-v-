@@ -1,4 +1,5 @@
 import { EvaluationExportMenu } from "@/components/EvaluationExportMenu";
+import { TaskDetailDialog } from "@/components/TaskDetailDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { evaluationCsvRows } from "@/lib/evaluation-csv";
@@ -35,8 +36,8 @@ import { roleOf, statusLabelOf, statusToneOf,
   type Criterion,
   type Action,
   type Draft,
-  isSupportCommenter,
-  isSupportRole,
+  isSupportCommenterOf,
+  isSupportMemberOf,
   supportOpinionOf,
 } from "@/lib/evaluation";
 import { CreateEvaluationDialog, EVALUATION_FORM_ACTIONS_ID } from "@/components/CreateEvaluationDialog";
@@ -95,6 +96,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const [cqttTouched, setCqttTouched] = useState(false);
   const [note, setNote] = useState("");
   const [requestOpen, setRequestOpen] = useState(false);
+  const [taskIndex, setTaskIndex] = useState<number | null>(null);
   const [requestReason, setRequestReason] = useState("");
   const [requestError, setRequestError] = useState("");
   const response = "Tiếp thu" as const;
@@ -103,7 +105,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const [error, setError] = useState("");
   const own = !readOnly && ev.step !== "ceo" && roleOf(ev) === previewRole && (ev.step !== "self" || canSubmitEvaluation(ev, CURRENT_USER));
   // Tổ giúp việc: 4 bộ phận đều gửi điều chỉnh được; Văn phòng (đại diện) gửi CQTT; 3 bộ phận còn lại cho ý kiến.
-  const supportMember = ev.step === "support" && isSupportRole(previewRole);
+  const supportMember = ev.step === "support" && isSupportMemberOf(ev.block, previewRole);
   const [supportNote, setSupportNote] = useState("");
   const [supportMsg, setSupportMsg] = useState("");
   const canSelf = own && selfEditable(ev, previewRole);
@@ -161,7 +163,8 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const chosenReturn = allowedReturns.includes(returnStage as StageKey) ? (returnStage as StageKey) : allowedReturns[0];
   const returnAction: Action = ev.step === "cqtt" ? "request" : "return";
   // Văn phòng thẩm định và Tổ giúp việc gửi điều chỉnh qua popup nhập lý do.
-  const popupReturn = isSupportRole(previewRole) || (previewRole === "office" && ev.step === "office");
+  const opinions = (ev.history ?? []).filter((h) => h.note?.trim());
+  const popupReturn = supportMember || (previewRole === "office" && ev.step === "office");
   const returnText =
     (previewRole === "office" && ev.step === "office") || supportMember ? "Gửi điều chỉnh" : ev.step === "cqtt" ? "Gửi điều chỉnh" : allowedReturns.length !== 1 ? "Trả về" : ev.step === "custom" ? `Trả về ${handlerFor(ev.block, allowedReturns[0]!)}` : returnLabel(ev.block, fromStage, allowedReturns[0]!);
   const run = (action?: Action, requestReasonOverride?: string) => {
@@ -239,7 +242,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   }
   const active: string = ev.step === "custom" ? `custom:${ev.customStageId}` : mainStage(ev.step);
   // Tiến trình theo cấu hình luồng duyệt: chỉ hiện bước đang áp dụng (kèm bước tùy chỉnh); bước đã tắt bị bỏ qua.
-  const stageForMain = (key: string): StageKey | null => (key === "approved" || key.startsWith("custom:") ? null : key === "support" ? "office" : (key as StageKey));
+  const stageForMain = (key: string): StageKey | null => (key === "approved" || key.startsWith("custom:") ? null : (key as StageKey));
   const shownSteps: { key: string; label: string; actor: string }[] = MAIN_STEPS.filter((s) => {
     const stage = stageForMain(s.key);
     return !stage || s.key === active || flow.stages.find((x) => x.key === stage)?.enabled;
@@ -278,7 +281,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
               Lưu
             </Button>
           )}
-          {supportMember && isSupportCommenter(previewRole) && (
+          {supportMember && isSupportCommenterOf(ev.block, previewRole) && (
             <Button onClick={() => { const issue = confirmSupport(ev.id, supportNote); setSupportMsg(issue ?? "Đã xác nhận đánh giá."); setError(issue ?? ""); }} disabled={!!supportOpinionOf(ev, previewRole)?.confirmed}>
               <Check />
               {supportOpinionOf(ev, previewRole)?.confirmed ? "Đã xác nhận" : "Xác nhận đánh giá"}
@@ -470,7 +473,9 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
                 councilVisible={!["council", "council_adjust"].includes(ev.step) || !!ev.councilReviewed}
                 cqttRef={ev.step === "response" || showCouncilTasks ? cqttTaskScores(ev.criteria, cqttTotal(ev)) : null}
                 onChange={(next) => { setItems(next); if (canCqttTasks || canCouncilTasks) setCqttTouched(true); }}
+                onOpenTask={setTaskIndex}
               />
+              {taskIndex !== null && items[taskIndex] && <TaskDetailDialog ev={ev} criterion={items[taskIndex]!} index={taskIndex} onClose={() => setTaskIndex(null)} />}
 
             </section>
           )}
@@ -539,13 +544,15 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
                 <Button type="submit" size="sm" disabled={!supportNote.trim()}><Send className="h-3.5 w-3.5" />Gửi ý kiến</Button>
               </div>
             </form>
-            {ev.history?.slice(-3).map((h, i) => (
+            {/* Chỉ hiện các lượt có nội dung ý kiến; thao tác không kèm nội dung xem ở Lịch sử xử lý. */}
+            {opinions.map((h, i) => (
               <div key={i} className="mb-2 rounded bg-muted p-2 text-xs">
                 <b>{h.actorName ?? ROLES[h.role]}</b> · {h.at}
-                <div className="mt-1 whitespace-pre-wrap">{h.note || actionLabel(h.action)}</div>
+                <div className="mt-0.5 text-muted-foreground">{actionLabel(h.action)}</div>
+                <div className="mt-1 whitespace-pre-wrap">{h.note}</div>
               </div>
             ))}
-            {ev.note && (
+            {ev.note && !opinions.some((h) => h.note?.trim() === ev.note?.trim()) && (
               <div className="mb-3 rounded-md bg-muted p-2 text-xs">
                 <b>Ý kiến / yêu cầu đã ghi nhận:</b>
                 <p className="mt-1 whitespace-pre-wrap">{ev.note}</p>
@@ -590,8 +597,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
 
             {!ev.note &&
               !ev.response &&
-              !ev.history?.length &&
-              !["ceo", "cqtt"].includes(ev.step) && (
+              !opinions.length && (
                 <p className="text-xs text-muted-foreground">Chưa có ý kiến xử lý.</p>
               )}
           </section>
@@ -688,8 +694,11 @@ function PersonalTable({
   canCouncil = false,
   councilVisible = true,
   cqttRef = null,
+  onOpenTask,
   onChange,
 }: {
+  /** Mở màn chi tiết nhiệm vụ (module Nhiệm vụ) của mục tiêu thứ `index`. */
+  onOpenTask?: (index: number) => void;
   /** Chờ CQ/CQĐV phản hồi: cột "QLTT đánh giá (1-5)" lấy điểm CQTT đã chấm từng công việc. */
   cqttRef?: (number | null)[] | null;
   items: Criterion[];
@@ -792,6 +801,7 @@ function PersonalTable({
               councilVisible={councilVisible}
               cqttRef={cqttRef}
               update={update}
+              onOpenTask={onOpenTask}
             />
           ))}
           <tr className="bg-muted font-semibold">
@@ -836,7 +846,9 @@ function GroupRows({
   councilVisible,
   cqttRef,
   update,
+  onOpenTask,
 }: {
+  onOpenTask?: ((index: number) => void) | undefined;
   cqttRef: (number | null)[] | null;
   label: string;
   rows: { c: Criterion; i: number }[];
@@ -860,7 +872,7 @@ function GroupRows({
       {rows.map(({ c, i }, groupIndex) => (
         <tr className="border-t" key={i}>
           <td className="sticky left-0 z-10 w-12 min-w-12 max-w-12 bg-card px-3 py-3 text-center">{i + 1}</td><td className="sticky left-12 z-10 w-12 min-w-12 max-w-12 bg-card px-3 py-3 text-center">{groupIndex + 1}</td>
-          <td className="sticky left-24 z-10 w-72 min-w-72 max-w-72 break-words bg-card px-3 py-3 font-medium shadow-[2px_0_0_0_var(--color-border)]">{c.goal}</td>
+          <td className="sticky left-24 z-10 w-72 min-w-72 max-w-72 break-words bg-card px-3 py-3 font-medium shadow-[2px_0_0_0_var(--color-border)]">{onOpenTask ? <button type="button" className="text-left text-primary underline-offset-2 hover:underline" title="Xem chi tiết nhiệm vụ" aria-label={`Xem chi tiết nhiệm vụ ${c.goal}`} onClick={() => onOpenTask(i)}>{c.goal}</button> : c.goal}</td>
           <td className="px-2">
             <input
               aria-label={`Chỉ số đo lường KPI mục tiêu ${i + 1}`}
