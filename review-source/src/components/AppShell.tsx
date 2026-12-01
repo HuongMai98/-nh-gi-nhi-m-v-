@@ -81,11 +81,12 @@ export function AppShell({
   const notifications = evaluations
     .filter((item) => {
       const unitResultForCouncil = isCqttViewer && item.block === "Khối Đơn vị" && !!item.unitResultSentAt;
+      const bclUnitNotice = previewRole === "cqdv" && item.block === "Khối Đơn vị" && !!item.officeSummarized && !!item.unitNotifiedAt;
       const assignedToRole = roleOf(item) === canonicalRole(previewRole)
         || (item.step === "support" && isSupportCommenter(previewRole) && !item.supportOpinions?.some((o) => o.role === previewRole))
         || (item.step !== "custom" && !["support", "council"].includes(stageOf(item.step)) && stageRoles(item.block, stageOf(item.step)).includes(canonicalRole(previewRole)))
         || (item.step === "council" && !!item.councilSummaryCreated && !item.councilConfirmations?.some((c) => c.role === previewRole) && councilConfirmers(item.block).includes(canonicalRole(previewRole)));
-      return item.step !== "done" && (!visibleBlockForRole(previewRole) || item.block === visibleBlockForRole(previewRole)) && (unitResultForCouncil || assignedToRole);
+      return item.step !== "done" && (!visibleBlockForRole(previewRole) || item.block === visibleBlockForRole(previewRole)) && (unitResultForCouncil || bclUnitNotice || assignedToRole);
     })
     .map((item) => {
       const n = { ...DEFAULT_NOTIFICATIONS, ...(workflows[item.block].notifications ?? {}) };
@@ -93,8 +94,9 @@ export function AppShell({
       const overdue = !!sla?.overdue && n.overdueAlert;
       const dueSoon = !!sla && !sla.overdue && n.remindBeforeDays > 0 && sla.daysLeft <= n.remindBeforeDays;
       const unitResultNotice = isCqttViewer && item.block === "Khối Đơn vị" && !!item.unitResultSentAt;
-      const show = unitResultNotice || (n.inApp && (n.onArrival || overdue || dueSoon));
-      return { item, show, unitResultNotice, tag: unitResultNotice ? "Kết quả Khối Đơn vị" : overdue ? slaLabel(sla!) : dueSoon ? `Sắp đến hạn · ${slaLabel(sla!)}` : "", overdue };
+      const bclUnitNotice = previewRole === "cqdv" && item.block === "Khối Đơn vị" && !!item.officeSummarized && !!item.unitNotifiedAt;
+      const show = bclUnitNotice || unitResultNotice || (n.inApp && (n.onArrival || overdue || dueSoon));
+      return { item, show, unitResultNotice, bclUnitNotice, tag: bclUnitNotice ? "BCL thông báo" : unitResultNotice ? "Kết quả Khối Đơn vị" : overdue ? slaLabel(sla!) : dueSoon ? `Sắp đến hạn · ${slaLabel(sla!)}` : "", overdue };
     })
     .filter((x) => x.show)
     .sort((a, b) => Number(b.unitResultNotice) - Number(a.unitResultNotice) || notificationTime(b.item.unitResultSentAt ?? b.item.updated) - notificationTime(a.item.unitResultSentAt ?? a.item.updated) || Number(b.overdue) - Number(a.overdue));
