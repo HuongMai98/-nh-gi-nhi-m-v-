@@ -263,7 +263,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
       : ev.step === "office"
         ? strategyOffice
           ? (ev.block === "Khối Đơn vị"
-            ? []
+            ? ev.officeSummarized ? [] : [{ action: "finish", label: "Hoàn thành TĐ" }]
             : [{ action: "send", label: "Trình ký CQ" }, { action: "sign_letter", label: "Trình ký công văn" }])
           : [{ action: "send", label: "Gửi tổ giúp việc" }]
         : ev.step === "support"

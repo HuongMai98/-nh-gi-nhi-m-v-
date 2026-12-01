@@ -602,7 +602,7 @@ export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: st
     throw new Error("Vai trò hoặc trạng thái không cho phép sửa hồ sơ.");
   if (e.step === "ceo") throw new Error("Hồ sơ đang trình ký; không được sửa điểm trên màn Đánh giá.");
   let next = { ...e };
-  const unitStrategyReview = role === "office" && e.block === "Khối Đơn vị" && e.step === "office";
+  const unitStrategyReview = ["office", "strategy"].includes(role) && e.block === "Khối Đơn vị" && e.step === "office";
   const allowed =
     unitStrategyReview
       ? ["criteria", "reviewAssistant", "reviewRemark", "locationCompliance", "laborCompliance", "cultureCompliance"]
@@ -817,6 +817,13 @@ export function transition(
   } else if (e.step === "office") {
     // Văn phòng thẩm định xong → Tổ giúp việc đang đánh giá.
     // Văn phòng thẩm định xong → bước bật kế tiếp (mặc định Tổ giúp việc).
+    if (action === "finish") {
+      if (role !== "strategy" || e.block !== "Khối Đơn vị") throw new Error("Chỉ Ban Chiến lược được hoàn thành thẩm định phiếu Khối Đơn vị.");
+      const reviewed = patch.criteria ? saveDraft(e, role, { criteria: patch.criteria }, at) : e;
+      if (reviewed.criteria.some((c) => c.unitSection !== "F" && c.cqtt === undefined)) throw new Error(`${e.id}: chưa chấm đủ điểm BCL cho các KPI.`);
+      const bclScore = unitScoreTotal(reviewed.criteria, "cqtt");
+      return record(e, { ...reviewed, officeSummarized: true, councilScore: bclScore, ki: rating(bclScore).ki }, role, "Hoàn thành TĐ", "Ban Chiến lược đã hoàn thành thẩm định.", at);
+    }
     if (action === "sign_letter") return record(e, e, role, "Trình ký công văn", "", at);
     if (action === "send") return record(e, advance(e, { kind: "fixed", key: "office" }), role, isStageEnabled(e.block, "support") ? "Gửi tổ giúp việc" : "Gửi đánh giá", "", at);
     else if (action === "return") return returnTo(e, role, "office", patch.returnStage, reason, at);
