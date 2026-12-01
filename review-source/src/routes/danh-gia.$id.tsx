@@ -55,7 +55,10 @@ import { CreateEvaluationDialog, EVALUATION_FORM_ACTIONS_ID } from "@/components
 import { STAGES, handlerFor, returnLabel, slaFor, slaLabel, stageOf, type StageKey } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/danh-gia/$id")({
-  validateSearch: (search: Record<string, unknown>): { mode?: "edit" } => search["mode"] === "edit" ? { mode: "edit" } : {},
+  validateSearch: (search: Record<string, unknown>): { mode?: "edit"; action?: "unit-sign" } => ({
+    ...(search["mode"] === "edit" ? { mode: "edit" as const } : {}),
+    ...(search["action"] === "unit-sign" ? { action: "unit-sign" as const } : {}),
+  }),
   loader: ({ params }) => getEvaluation(params.id) ?? null,
   head: () => ({ meta: [
     { title: "Phiếu đánh giá — vOffice" },
@@ -72,6 +75,7 @@ function Detail() {
   const { id } = Route.useParams();
   const loaded = Route.useLoaderData();
   const { mode } = Route.useSearch();
+  const { action } = Route.useSearch();
   const navigate = Route.useNavigate();
   const ev = evaluations.find((e) => e.id === id) ?? loaded;
   if (!ev) throw notFound();
@@ -85,6 +89,7 @@ function Detail() {
     <EvaluationDetail
       key={`${ev.id}-${ev.updated}-${ev.history?.length ?? 0}-${ev.step}-${previewRole}-${mode ?? "view"}`}
       ev={ev}
+      openUnitSigning={action === "unit-sign"}
       readOnly={(mode !== "edit" && !councilDirect) || !editAllowed}
       onEdit={editAllowed ? () => { void navigate({ search: { mode: "edit" } }); } : undefined}
       onCqttFinished={() => { void navigate({ to: "/", search: { cqtt: "report" } }); }}
@@ -92,7 +97,7 @@ function Detail() {
     />
   );
 }
-export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished, onCouncilSaved }: { ev: Evaluation; readOnly?: boolean; onEdit?: (() => void) | undefined; onCqttFinished?: (() => void) | undefined; onCouncilSaved?: (() => void) | undefined }) {
+export function EvaluationDetail({ ev, openUnitSigning = false, readOnly = false, onEdit, onCqttFinished, onCouncilSaved }: { ev: Evaluation; openUnitSigning?: boolean; readOnly?: boolean; onEdit?: (() => void) | undefined; onCqttFinished?: (() => void) | undefined; onCouncilSaved?: (() => void) | undefined }) {
   const { previewRole, updateEvaluation, workflows, commentSupport, confirmSupport } = useEvaluations();
   // CQ/CQĐV xem phiếu của người thực hiện thuộc Khối Đơn vị: chỉ mở dữ liệu
   // Tổng hợp KPI sau khi Ban Chiến lược đã tổng hợp phiếu đó.
@@ -132,7 +137,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const [responseNote, setResponseNote] = useState(ev.responseNote ?? "");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [unitSigningOpen, setUnitSigningOpen] = useState(false);
+  const [unitSigningOpen, setUnitSigningOpen] = useState(openUnitSigning);
   const strategyOffice = previewRole === "strategy" && ev.block === "Khối Đơn vị" && ev.step === "office";
   const unitReadyForSigning = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && !!ev.officeSummarized;
   const cqdvResponse = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && ev.step === "self" && !!ev.officeReturnPending;
