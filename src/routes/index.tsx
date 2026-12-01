@@ -210,6 +210,8 @@ function Index() {
   const roleStatusOptions = (commenter ? [{ key: "pending", label: "Chờ cho ý kiến" }, { key: "commented", label: "Đã xác nhận / cho ý kiến" }, { key: "sent", label: "Đã gửi CQTT" }] : previewRole === "support_office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "reviewed", label: "Đã thẩm định" }, { key: "completed", label: "Đã gửi CQTT" }] : previewRole === "office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "completed", label: "Đã gửi tổ giúp việc" }] : previewRole === "cqtt" ? [{ key: "pending", label: "Chờ CQTT đánh giá" }, { key: "report", label: "Đã hoàn tất đánh giá" }, { key: "waiting", label: "Chờ CQ/CQĐV phản hồi" }, { key: "submitted", label: "Đã trình CQTT" }] : previewRole === "council" ? COUNCIL_FILTERS : CEO_FILTERS).map(option => ({ ...option, tone: option.key === "approved" || option.key === "completed" || option.key === "reviewed" || option.key === "report" || option.key === "commented" || option.key === "sent" ? "success" as const : option.key === "adjustment" || option.key === "waiting" ? "warning" as const : "info" as const }));
   const supportSummaryRows = canViewSupportSummary && activeView === "kpi"
     ? evaluations.filter((e) => e.period === period && e.block === "Khối Cơ quan" && e.step === "support")
+    : previewRole === "support_office" && activeView === "kpi"
+    ? evaluations.filter((e) => e.period === period && e.block === "Khối Cơ quan" && e.step === "support" && e.supportReviewed)
     : rows;
   const aggregateRows = activeView === "kpi" && (previewRole === "support_office" || canViewSupportSummary)
     ? supportSummaryRows.filter((e) => e.block === "Khối Cơ quan")
