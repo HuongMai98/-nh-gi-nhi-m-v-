@@ -7,8 +7,8 @@ import { cqttTotal, rating, type Evaluation, type Ki } from "@/lib/evaluation";
 type BclSigningDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; onSent: () => void; evaluations: Evaluation[] };
 
 const docs = [
-  { type: "docx", name: "BCL_Tong hop cham diem Q3.2026 cac don vi.docx", label: "BCL_Tong hop cham diem Q3.2026 cac don vi", url: "./signing/BCL_Tong%20hop%20cham%20diem%20Q3.2026%20cac%20don%20vi.docx" },
-  { type: "xlsx", name: "Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx", label: "Tổng hợp điểm các đơn vị Quý III/2026", url: "./signing/Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx" },
+  { type: "docx", name: "BCL_Tong hop cham diem Q3.2026 cac don vi.docx", label: "BCL_Tong hop cham diem Q3.2026 cac don vi", url: "/signing/BCL_Tong%20hop%20cham%20diem%20Q3.2026%20cac%20don%20vi.docx" },
+  { type: "xlsx", name: "Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx", label: "Tổng hợp điểm các đơn vị Quý III/2026", url: "/signing/Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx" },
 ] as const;
 
 function BclProposalPreview() {
@@ -72,7 +72,7 @@ export function BclSigningDialog({ open, onOpenChange, onSent, evaluations }: Bc
           <div className="flex h-14 items-center gap-4 bg-[#3b3b3b] px-4 text-white"><Menu className="size-5" /><span className="max-w-64 truncate text-sm font-semibold">{current.name}</span><span className="ml-2 border-l border-white/20 pl-4 text-sm">1 / 1</span><span className="ml-2 text-sm text-white/70">−</span><span className="rounded bg-[#242424] px-2 py-1 text-xs">62%</span><span className="text-sm text-white/70">＋</span><span className="ml-auto flex items-center gap-4 text-white/80"><RotateCw className="size-4" /><Download className="size-4" /><Printer className="size-4" /><MoreVertical className="size-4" /></span></div>
           <div className="grid min-h-[60vh] flex-1 grid-cols-[180px_minmax(0,1fr)]">
             <div className="border-r border-white/10 bg-[#292929] p-5"><div className="mx-auto h-28 w-24 bg-white p-2 shadow-sm"><div className="h-2 w-full bg-teal-700" /><div className="mt-2 h-1 w-3/4 bg-slate-300" /><div className="mt-2 grid grid-cols-3 gap-1">{Array.from({ length: 12 }).map((_, i) => <span key={i} className="h-1 bg-slate-200" />)}</div></div><div className="mt-3 text-center text-xs text-white">1</div></div>
-            <div className="overflow-auto bg-[#2f2f2f] p-7"><div className="mx-auto min-h-[660px] w-fit min-w-full bg-white shadow-lg"><iframe src={current.type === "docx" ? "./signing/BCL_Tong%20hop%20cham%20diem%20Q3.2026%20cac%20don%20vi.pdf" : "./signing/Tong_hop_diem_cac_don_vi_Q3.2026_generated.pdf"} title={current.type === "docx" ? "Xem trước BCL Tổng hợp chấm điểm Quý 3/2026 các đơn vị" : "Xem trước Tổng hợp điểm các đơn vị"} className="h-[780px] min-w-[1120px] w-full border-0 bg-white" /></div></div>
+            <div className="overflow-auto bg-[#2f2f2f] p-7"><div className="mx-auto min-h-[660px] w-fit min-w-full bg-white shadow-lg"><iframe src={current.type === "docx" ? "/signing/BCL_Tong%20hop%20cham%20diem%20Q3.2026%20cac%20don%20vi.pdf" : "/signing/Tong_hop_diem_cac_don_vi_Q3.2026_generated.pdf"} title={current.type === "docx" ? "Xem trước BCL Tổng hợp chấm điểm Quý 3/2026 các đơn vị" : "Xem trước Tổng hợp điểm các đơn vị"} className="h-[780px] min-w-[1120px] w-full border-0 bg-white" /></div></div>
           </div>
         </div>
       </div>

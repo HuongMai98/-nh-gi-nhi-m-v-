@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { useEvaluations } from "@/components/evaluation-context";
 
 const documents = [
-  { name: "BCL_Tong hop cham diem Q3.2026 cac don vi.docx", type: "DOCX", url: "./signing/BCL_Tong%20hop%20cham%20diem%20Q3.2026%20cac%20don%20vi.docx" },
-  { name: "Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx", type: "XLSX", url: "./signing/Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx" },
+  { name: "BCL_Tong hop cham diem Q3.2026 cac don vi.docx", type: "DOCX", url: "/signing/BCL_Tong%20hop%20cham%20diem%20Q3.2026%20cac%20don%20vi.docx" },
+  { name: "Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx", type: "XLSX", url: "/signing/Tong_hop_diem_cac_don_vi_Q3.2026_generated.xlsx" },
 ] as const;
 const BCL_SIGNER = { signer: "Trưởng Ban Chiến lược", title: "Ban Chiến lược - Trưởng ban" };
 
