@@ -1,5 +1,5 @@
 import type { Evaluation } from "./evaluation";
-export type OfficeStatus = "pending" | "reviewed" | "summarized" | "completed";
+export type OfficeStatus = "pending" | "reviewed" | "completed";
 /** Văn phòng thẩm định: Chờ thẩm định → Đã gửi tổ giúp việc. */
 export function officeAggregationStatus(e: Evaluation): OfficeStatus | null {
   if (e.step === "self") return null;
@@ -10,7 +10,7 @@ export function supportOfficeStatus(e: Evaluation): OfficeStatus | null {
   if (["self", "office"].includes(e.step)) return null;
   if (e.step === "support") {
     if (!e.supportReviewed) return "pending";
-    return e.supportSummarized ? "summarized" : "reviewed";
+    return "reviewed";
   }
   return "completed";
 }
