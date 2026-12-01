@@ -1,5 +1,5 @@
 import type { Evaluation } from "./evaluation";
-export type OfficeStatus = "pending" | "completed";
+export type OfficeStatus = "pending" | "reviewed" | "completed";
 /** Văn phòng thẩm định: Chờ thẩm định → Đã gửi tổ giúp việc. */
 export function officeAggregationStatus(e: Evaluation): OfficeStatus | null {
   if (e.step === "self") return null;
@@ -8,7 +8,8 @@ export function officeAggregationStatus(e: Evaluation): OfficeStatus | null {
 /** Văn phòng (Tổ giúp việc): Chờ tổng hợp (bước Tổ giúp việc) → Đã gửi CQTT. */
 export function supportOfficeStatus(e: Evaluation): OfficeStatus | null {
   if (["self", "office"].includes(e.step)) return null;
-  return e.step === "support" ? "pending" : "completed";
+  if (e.step === "support") return e.supportReviewed ? "reviewed" : "pending";
+  return "completed";
 }
 /** Cơ quan Chính trị / Tổ chức Nhân lực / Ban Chiến lược: chờ cho ý kiến hoặc đã cho ý kiến. */
 export type SupportStatus = "pending" | "commented" | "sent";

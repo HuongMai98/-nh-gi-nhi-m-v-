@@ -263,6 +263,8 @@ export type Evaluation = {
   councilAdjustRequest?: { role: PreviewRole; note: string; at: string; actorName?: string } | undefined;
   /** Văn phòng thẩm định đã bấm Tổng hợp đánh giá: phiếu có dữ liệu ở tab Tổng hợp đánh giá. */
   officeSummarized?: boolean | undefined;
+  /** Văn phòng Tổ giúp việc đã thẩm định xong phiếu, trước khi tổng hợp gửi CQTT. */
+  supportReviewed?: boolean | undefined;
   cqttAdjustmentPercent?: number | undefined;
   proposedKi?: Ki | undefined;
   reviewAssistant?: string;
@@ -818,7 +820,15 @@ export function transition(
     else throw new Error("Thao tác không hợp lệ.");
   } else if (e.step === "support") {
     // Văn phòng (đại diện Tổ giúp việc) tổng hợp và gửi CQTT; mọi bộ phận được gửi điều chỉnh CQ/CQĐV.
-    if (action === "send") next = advance(e, { kind: "fixed", key: "support" });
+    if (action === "finish") {
+      if (role !== "support_office") throw new Error("Chỉ Văn phòng Tổ giúp việc được hoàn thành thẩm định.");
+      next = { ...e, supportReviewed: true };
+      return record(e, next, role, "Hoàn thành TĐ", "Văn phòng Tổ giúp việc đã hoàn thành thẩm định.", at);
+    }
+    if (action === "send") {
+      if (role !== "support_office" || !e.supportReviewed) throw new Error("Phiếu chưa hoàn thành thẩm định.");
+      next = advance(e, { kind: "fixed", key: "support" });
+    }
     else if (action === "return") return returnTo(e, role, "support", patch.returnStage, reason, at);
     else throw new Error("Thao tác không hợp lệ.");
   } else if (e.step === "cqtt" || (e.step === "cqtt_report" && action === "request")) {
@@ -967,6 +977,8 @@ export function forwardOfficeBatch(
   // Văn phòng đại diện Tổ giúp việc: tổng hợp các phiếu ở bước Tổ giúp việc và gửi CQTT.
   if (selected.length !== selectedIds.size || selected.some((e) => e.step !== "support"))
     throw new Error("Danh sách đã thay đổi. Chỉ gửi các phiếu đang ở bước Tổ giúp việc.");
+  if (selected.some((e) => !e.supportReviewed))
+    throw new Error("Cần bấm Hoàn thành TĐ cho tất cả phiếu trước khi gửi CQTT.");
   const hasRequiredSupportConfirmation = (e: Evaluation, role: PreviewRole) =>
     e.supportOpinions?.some((opinion) =>
       opinion.confirmed && (opinion.role === role || (role === "strategy" && opinion.role === "support_strategy")),

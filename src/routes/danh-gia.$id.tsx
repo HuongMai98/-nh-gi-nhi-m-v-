@@ -267,7 +267,9 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
             : [{ action: "send", label: "Trình ký CQ" }, { action: "sign_letter", label: "Trình ký công văn" }])
           : [{ action: "send", label: "Gửi tổ giúp việc" }]
         : ev.step === "support"
-        ? [{ action: "send", label: "Gửi CQTT" }]
+        ? previewRole === "support_office"
+          ? [{ action: "finish", label: "Hoàn thành TĐ" }]
+          : []
         : ev.step === "cqtt"
           ? [{ action: "finish", label: "Hoàn tất đánh giá" }]
               : ev.step === "response"
