@@ -51,7 +51,7 @@ function BclSpreadsheetPreview({ evaluations }: { evaluations: Evaluation[] }) {
 
 export function BclSigningDialog({ open, onOpenChange, onSent, evaluations }: BclSigningDialogProps) {
   const [active, setActive] = useState(0);
-  const current = docs[active];
+  const current = docs[active] ?? docs[0]!;
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="flex max-h-[95dvh] w-[calc(100%-2rem)] max-w-[1400px] flex-col gap-0 overflow-hidden bg-card p-0" aria-describedby={undefined}>
       <DialogHeader className="border-b px-6 py-4 pr-12"><DialogTitle>Trình ký công văn</DialogTitle></DialogHeader>

@@ -207,7 +207,7 @@ export function defaultUnitSection(criterion: Pick<Criterion, "group" | "goal" |
   if (text.includes("đào tạo") || text.includes("nhân tài")) return "E";
   return "D";
 }
-export function defaultUnitSubsection(criterion: Pick<Criterion, "group" | "goal" | "kpi"> & { unitSection?: UnitSection }): UnitSubsection | undefined {
+export function defaultUnitSubsection(criterion: Pick<Criterion, "group" | "goal" | "kpi"> & { unitSection?: UnitSection | undefined }): UnitSubsection | undefined {
   const section = criterion.unitSection ?? defaultUnitSection(criterion);
   const value = `${criterion.goal} ${criterion.kpi}`.toLowerCase();
   if (section === "B") return value.includes("doanh thu") ? "B-I" : value.includes("lợi nhuận") || value.includes("thuế") || value.includes("chi phí") || value.includes("tài chính") ? "B-II" : "B-III";
@@ -252,7 +252,7 @@ export type Evaluation = {
   selfSubmittedAt?: string;
   /** Văn phòng yêu cầu CQ/CQĐV điều chỉnh trước khi thẩm định tiếp. */
   officeReturnPending?: boolean;
-  officeBatchId?: string;
+  officeBatchId?: string | undefined;
   cqttKey?: number | undefined;
   cqttFunction?: number | undefined;
   /** CQTT đã tổng hợp điểm nhóm từ chi tiết đánh giá từng công việc. */

@@ -175,7 +175,7 @@ export function AppShell({
                   {notifications.length === 0 ? (
                     <p className="px-4 py-6 text-sm text-muted-foreground">Không có thông báo</p>
                   ) : (
-                    notifications.map(({ item, tag, overdue }) => (
+                    notifications.map(({ item, tag, overdue, bclUnitNotice }) => (
                       <Button
                         key={item.id}
                         asChild

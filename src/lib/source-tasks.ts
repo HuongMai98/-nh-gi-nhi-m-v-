@@ -1,4 +1,4 @@
-import { EVALUATIONS, type Criterion } from "./evaluation";
+import { EVALUATIONS, type Criterion, type Evaluation } from "./evaluation";
 
 /**
  * Trạng thái nhiệm vụ theo VOffice (API /missionAction/getListMissionStatus, bảng MISSION):
