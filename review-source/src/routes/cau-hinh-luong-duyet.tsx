@@ -90,6 +90,20 @@ const addDays = (iso: string, days: number) => {
 const sameConfig = (a: WorkflowVersion, b: WorkflowVersion) =>
   JSON.stringify({ ...a, updatedAt: undefined }) === JSON.stringify({ ...b, updatedAt: undefined });
 
+const unitStageMeta: Partial<Record<StageKey, { name: string; description: string; required?: boolean }>> = {
+  self: { name: "Đơn vị tự đánh giá", description: "CBNV hoàn tất điểm tự đánh giá và gửi hồ sơ." },
+  office: { name: "BCL thẩm định, chấm điểm", description: "BCL kiểm tra căn cứ và nhập điểm QLTT đánh giá." },
+  support: { name: "Thông báo điểm cho đơn vị", description: "BCL thông báo điểm đã thẩm định; không chờ đơn vị xác nhận." },
+  council: { name: "Ký công văn gửi CQCT", description: "Trưởng ban Chiến lược ký một chân bắt buộc và gửi CQCT." },
+  ceo: { name: "Lãnh đạo đơn vị phê duyệt", description: "Lãnh đạo đơn vị ký cả bộ hồ sơ." },
+  dispatch: { name: "Lãnh đạo BCL phê duyệt", description: "Lãnh đạo BCL phê duyệt theo luồng trình ký riêng." },
+  sign: { name: "PTGĐ chuyên trách phê duyệt", description: "PTGĐ chuyên trách ký thành công; hồ sơ được khóa." },
+};
+const stageMeta = (block: Block, key: StageKey) => block === "Khối Đơn vị" ? { ...STAGES[key], ...(unitStageMeta[key] ?? {}) } : STAGES[key];
+// Khối Đơn vị chỉ cấu hình hai bước xử lý trên màn này; các bước thông báo/ký/phê duyệt
+// được thực hiện ở các luồng nghiệp vụ riêng, không hiển thị như bước của luồng duyệt này.
+const configStagesFor = (block: Block): StageKey[] => block === "Khối Đơn vị" ? ["self", "office"] : CONFIG_STAGES;
+
 function WorkflowSettingsPage() {
   const { id, from } = Route.useSearch();
   const { previewRole } = useEvaluations();
@@ -151,7 +165,7 @@ function VersionList() {
           <tbody>
             {rows.map((v) => {
               const status = versionStatus(v, workflowVersions, today);
-              const steps = v.stages.filter((s) => s.enabled && CONFIG_STAGES.includes(s.key)).length;
+              const steps = v.stages.filter((s) => s.enabled && configStagesFor(v.block).includes(s.key)).length;
               return (
                 <tr key={v.id} className={cn("border-t", status !== "active" && status !== "upcoming" && "text-muted-foreground")}>
                   <td className="px-3 py-3">
@@ -244,16 +258,16 @@ function VersionEditor({ id, from }: { id: string; from: string | undefined }) {
   const customCount = (id: string) => evaluations.filter((e) => e.block === block && e.step === "custom" && e.customStageId === id).length;
   // Sơ đồ: bước cố định đang bật + bước bổ sung đang bật, theo thứ tự chạy thật.
   const active = flowNodes(draft)
-    .filter((n) => n.enabled && (n.kind === "custom" || CONFIG_STAGES.includes(n.key)))
+    .filter((n) => n.enabled && (n.kind === "custom" || configStagesFor(block).includes(n.key)))
     .map((n) => {
       if (n.kind === "custom") {
         const cs = draft.customStages!.find((x) => x.id === n.id)!;
         return { id: cs.id, name: cs.name || "Bước bổ sung", handler: cs.handler, slaDays: cs.slaDays, custom: true };
       }
       const s = draft.stages.find((x) => x.key === n.key)!;
-      return { id: s.key, name: STAGES[s.key].name, handler: s.handler, slaDays: s.slaDays, custom: false };
+      return { id: s.key, name: stageMeta(block, s.key).name, handler: s.handler, slaDays: s.slaDays, custom: false };
     });
-  const tableRows: ({ kind: "fixed"; key: StageKey } | { kind: "custom"; cs: CustomStage })[] = CONFIG_STAGES.flatMap((key) => [
+  const tableRows: ({ kind: "fixed"; key: StageKey } | { kind: "custom"; cs: CustomStage })[] = configStagesFor(block).flatMap((key) => [
     { kind: "fixed" as const, key },
     ...(draft.customStages ?? []).filter((cs) => cs.after === key).map((cs) => ({ kind: "custom" as const, cs })),
   ]);
@@ -400,91 +414,20 @@ function VersionEditor({ id, from }: { id: string; from: string | undefined }) {
             {tableRows.map((row, i) => {
               if (row.kind === "custom") {
                 const cs = row.cs;
-                return (
-                  <tr key={cs.id} className={cn("border-t align-top bg-accent/20", !cs.enabled && "bg-muted/40 text-muted-foreground")}>
-                    <td className="px-3 py-3">{i + 1}</td>
-                    <td className="px-3 py-3">
-                      <input
-                        aria-label="Tên bước bổ sung"
-                        className="h-9 w-full max-w-xs rounded-md border bg-card px-2 text-sm font-medium"
-                        value={cs.name}
-                        onChange={(e) => setCustom(cs.id, { name: e.target.value })}
-                      />
-                      <label className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-                        Bước bổ sung · đặt sau
-                        <select
-                          aria-label={`Vị trí bước ${cs.name}`}
-                          className="h-7 rounded-md border bg-card px-1.5 text-xs text-foreground"
-                          value={cs.after}
-                          onChange={(e) => setCustom(cs.id, { after: e.target.value as StageKey, returnTo: [] })}
-                        >
-                          {CUSTOM_ANCHORS.map((k) => <option key={k} value={k}>{STAGES[k].name}</option>)}
-                        </select>
-                      </label>
-                    </td>
-                    <td className="px-3 py-3">
-                      <select
-                        aria-label={`Vai trò thao tác ${cs.name}`}
-                        className="h-9 w-44 rounded-md border bg-card px-2 text-sm"
-                        value={cs.role}
-                        onChange={(e) => setCustom(cs.id, { role: e.target.value as PreviewRole })}
-                      >
-                        {(Object.keys(ROLES) as PreviewRole[]).filter((r) => r !== "admin").map((r) => <option key={r} value={r}>{ROLES[r]}</option>)}
-                      </select>
-                    </td>
-                    <td className="px-3 py-3">
-                      <input
-                        aria-label={`Đơn vị xử lý ${cs.name}`}
-                        className="h-9 w-48 rounded-md border bg-card px-2 text-sm"
-                        value={cs.handler}
-                        onChange={(e) => setCustom(cs.id, { handler: e.target.value })}
-                      />
-                    </td>
-                    <td className="px-3 py-3">
-                      <label className="flex items-center gap-2 whitespace-nowrap">
-                        <input
-                          aria-label={`Hạn xử lý ${cs.name}`}
-                          type="number"
-                          min={0}
-                          max={60}
-                          className="h-9 w-20 rounded-md border bg-card px-2 text-sm"
-                          value={cs.slaDays}
-                          onChange={(e) => setCustom(cs.id, { slaDays: e.target.value === "" ? 0 : Number(e.target.value) })}
-                        />
-                        <span className="text-xs text-muted-foreground">ngày</span>
-                      </label>
-                    </td>
-                    <td className="px-3 py-3">
-                      <ReturnPicker
-                        label={`Trả về từ ${cs.name}`}
-                        value={cs.returnTo}
-                        options={customReturnOptions(draft, cs)}
-                        handlerOf={(k) => draft.stages.find((x) => x.key === k)?.handler ?? STAGES[k].name}
-                        onChange={(returnTo) => setCustom(cs.id, { returnTo })}
-                      />
-                    </td>
-                    <td className="px-3 py-3 tabular-nums">{status === "active" ? customCount(cs.id) : "—"}</td>
-                    <td className="px-3 py-3">
-                      <div className="flex items-center gap-1">
-                        <Switch aria-label={`Áp dụng bước ${cs.name}`} checked={cs.enabled} onCheckedChange={(v) => setCustom(cs.id, { enabled: v })} />
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-primary hover:text-primary"
-                          title="Xóa bước"
-                          aria-label={`Xóa bước ${cs.name}`}
-                          onClick={() => update((c) => { c.customStages = (c.customStages ?? []).filter((x) => x.id !== cs.id); })}
-                        >
-                          <TrashIcon />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
+                return <tr key={cs.id} className={cn("border-t align-top bg-accent/20", !cs.enabled && "bg-muted/40 text-muted-foreground")}>
+                  <td className="px-3 py-3">{i + 1}</td>
+                  <td className="px-3 py-3"><input aria-label="Tên bước bổ sung" className="h-9 w-full max-w-xs rounded-md border bg-card px-2 text-sm font-medium" value={cs.name} onChange={(e) => setCustom(cs.id, { name: e.target.value })} /><label className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">Bước bổ sung · đặt sau<select aria-label={`Vị trí bước ${cs.name}`} className="h-7 rounded-md border bg-card px-1.5 text-xs text-foreground" value={cs.after} onChange={(e) => setCustom(cs.id, { after: e.target.value as StageKey, returnTo: [] })}>{CUSTOM_ANCHORS.map((k) => <option key={k} value={k}>{STAGES[k].name}</option>)}</select></label></td>
+                  <td className="px-3 py-3"><select aria-label={`Vai trò thao tác ${cs.name}`} className="h-9 w-44 rounded-md border bg-card px-2 text-sm" value={cs.role} onChange={(e) => setCustom(cs.id, { role: e.target.value as PreviewRole })}>{(Object.keys(ROLES) as PreviewRole[]).filter((r) => r !== "admin").map((r) => <option key={r} value={r}>{ROLES[r]}</option>)}</select></td>
+                  <td className="px-3 py-3"><input aria-label={`Đơn vị xử lý ${cs.name}`} className="h-9 w-48 rounded-md border bg-card px-2 text-sm" value={cs.handler} onChange={(e) => setCustom(cs.id, { handler: e.target.value })} /></td>
+                  <td className="px-3 py-3"><label className="flex items-center gap-2 whitespace-nowrap"><input aria-label={`Hạn xử lý ${cs.name}`} type="number" min={0} max={60} className="h-9 w-20 rounded-md border bg-card px-2 text-sm" value={cs.slaDays} onChange={(e) => setCustom(cs.id, { slaDays: e.target.value === "" ? 0 : Number(e.target.value) })} /><span className="text-xs text-muted-foreground">ngày</span></label></td>
+                  <td className="px-3 py-3"><ReturnPicker label={`Trả về từ ${cs.name}`} value={cs.returnTo} options={customReturnOptions(draft, cs)} handlerOf={(k) => draft.stages.find((x) => x.key === k)?.handler ?? STAGES[k].name} onChange={(returnTo) => setCustom(cs.id, { returnTo })} /></td>
+                  <td className="px-3 py-3 tabular-nums">{status === "active" ? customCount(cs.id) : "—"}</td>
+                  <td className="px-3 py-3"><div className="flex items-center gap-1"><Switch aria-label={`Áp dụng bước ${cs.name}`} checked={cs.enabled} onCheckedChange={(v) => setCustom(cs.id, { enabled: v })} /><Button variant="ghost" size="action" title="Xóa bước" aria-label={`Xóa bước ${cs.name}`} onClick={() => update((c) => { c.customStages = (c.customStages ?? []).filter((x) => x.id !== cs.id); })}><TrashIcon /></Button></div></td>
+                </tr>;
               }
               const key = row.key;
               const s = draft.stages.find((x) => x.key === key)!;
-              const meta = STAGES[key];
+              const meta = stageMeta(block, key);
               return (
                 <tr key={key} className={cn("border-t align-top", !s.enabled && "bg-muted/40 text-muted-foreground")}>
                   <td className="px-3 py-3">{i + 1}</td>
@@ -505,205 +448,33 @@ function VersionEditor({ id, from }: { id: string; from: string | undefined }) {
                       />
                     </div>
                   </td>
-                  <td className="px-3 py-3">
-                    {key === "self"
-                      ? <span className="inline-flex min-h-9 w-56 items-center rounded-md border bg-muted px-2 text-sm text-muted-foreground">Theo đơn vị người thực hiện</span>
-                      : <OrgTreePicker
-                          label={`Đơn vị xử lý ${meta.name}`}
-                          value={s.handlerOrgs ?? defaultHandlerOrgs(draft.block, key)}
-                          disabled={readOnly || !s.enabled}
-                          onChange={(orgs) => setStage(key, {
-                            handlerOrgs: orgs,
-                            // Bước Văn phòng thẩm định: tên đơn vị chọn được dùng làm nhãn người xử lý trên tiến trình.
-                            ...(key === "office" && orgs.length ? { handler: compactOrgSelection(orgs).map(orgName).join(", ") } : {}),
-                          })}
-                        />}
-                  </td>
-                  <td className="px-3 py-3">
-                    <label className="flex items-center gap-2 whitespace-nowrap">
-                      <input
-                        aria-label={`Hạn xử lý ${meta.name}`}
-                        type="number"
-                        min={0}
-                        max={60}
-                        step={1}
-                        disabled={readOnly || !s.enabled}
-                        className="h-9 w-20 rounded-md border bg-card px-2 text-sm disabled:bg-muted"
-                        value={s.slaDays}
-                        onChange={(e) => setStage(key, { slaDays: e.target.value === "" ? 0 : Number(e.target.value) })}
-                      />
-                      <span className="text-xs text-muted-foreground">ngày</span>
-                    </label>
-                  </td>
-                  <td className="px-3 py-3">
-                    {RETURNABLE.includes(key) ? (
-                      returnOptions(draft, key).length && s.enabled ? (
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button
-                              type="button"
-                              disabled={readOnly}
-                              aria-label={`Được trả về từ ${meta.name}`}
-                              className="flex h-9 w-52 items-center justify-between gap-2 rounded-md border bg-card px-2 text-left text-sm disabled:cursor-not-allowed disabled:bg-muted"
-                            >
-                              <span className={cn("truncate", !s.returnTo.length && "text-muted-foreground")}>
-                                {s.returnTo.length ? s.returnTo.map((k) => draft.stages.find((x) => x.key === k)?.handler ?? STAGES[k].name).join(", ") : "Không cho trả về"}
-                              </span>
-                              <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent align="start" className="w-64 bg-card p-1">
-                            <button
-                              type="button"
-                              className={cn("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent", !s.returnTo.length && "font-medium text-primary")}
-                              onClick={() => setStage(key, { returnTo: [] })}
-                            >
-                              <span className="w-4">{!s.returnTo.length && <Check className="h-4 w-4" />}</span>
-                              Không cho trả về
-                            </button>
-                            <div className="my-1 border-t" />
-                            {returnOptions(draft, key).map((target) => (
-                              <label
-                                key={target}
-                                className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
-                                title={RETURN_NOTE[`${key}>${target}`]}
-                              >
-                                <input
-                                  type="checkbox"
-                                  className="mt-0.5 h-4 w-4 accent-primary"
-                                  aria-label={`${meta.name} trả về ${STAGES[target].name}`}
-                                  checked={s.returnTo.includes(target)}
-                                  onChange={(e) =>
-                                    setStage(key, {
-                                      returnTo: e.target.checked
-                                        ? STAGE_ORDER.filter((k) => k === target || s.returnTo.includes(k))
-                                        : s.returnTo.filter((k) => k !== target),
-                                    })
-                                  }
-                                />
-                                <span>
-                                  {STAGES[target].name}
-                                  <span className="block text-xs text-muted-foreground">{draft.stages.find((x) => x.key === target)?.handler}</span>
-                                </span>
-                              </label>
-                            ))}
-                          </PopoverContent>
-                        </Popover>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">{s.enabled ? "Không có bước trước" : "—"}</span>
-                      )
-                    ) : (
-                      <span className="text-xs text-muted-foreground">Không áp dụng</span>
-                    )}
-                  </td>
+                  <td className="px-3 py-3">{key === "self" ? <span className="inline-flex min-h-9 w-56 items-center rounded-md border bg-muted px-2 text-sm text-muted-foreground">Theo đơn vị người thực hiện</span> : <OrgTreePicker label={`Đơn vị xử lý ${meta.name}`} value={s.handlerOrgs ?? defaultHandlerOrgs(draft.block, key)} disabled={readOnly || !s.enabled} onChange={(orgs) => setStage(key, { handlerOrgs: orgs, ...(key === "office" && orgs.length ? { handler: compactOrgSelection(orgs).map(orgName).join(", ") } : {}) })} />}</td>
+                  <td className="px-3 py-3"><label className="flex items-center gap-2 whitespace-nowrap"><input aria-label={`Hạn xử lý ${meta.name}`} type="number" min={0} max={60} step={1} disabled={readOnly || !s.enabled} className="h-9 w-20 rounded-md border bg-card px-2 text-sm disabled:bg-muted" value={s.slaDays} onChange={(e) => setStage(key, { slaDays: e.target.value === "" ? 0 : Number(e.target.value) })} /><span className="text-xs text-muted-foreground">ngày</span></label></td>
+                  <td className="px-3 py-3">{RETURNABLE.includes(key) && returnOptions(draft, key).length && s.enabled ? <ReturnPicker label={`Được trả về từ ${meta.name}`} value={s.returnTo} options={returnOptions(draft, key)} handlerOf={(k) => draft.stages.find((x) => x.key === k)?.handler ?? STAGES[k].name} onChange={(returnTo) => setStage(key, { returnTo })} /> : <span className="text-xs text-muted-foreground">{s.enabled ? "Không có bước trước" : "—"}</span>}</td>
                   <td className="px-3 py-3 tabular-nums">{status === "active" ? inStage[key] : "—"}</td>
-                  <td className="px-3 py-3">
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        aria-label={`Áp dụng bước ${meta.name}`}
-                        checked={s.enabled}
-                        disabled={readOnly || meta.required}
-                        onCheckedChange={(v) => setStage(key, { enabled: v })}
-                      />
-                      {meta.required && <span className="text-xs text-muted-foreground">Bắt buộc</span>}
-                    </div>
-                  </td>
+                  <td className="px-3 py-3"><div className="flex items-center gap-2"><Switch aria-label={`Áp dụng bước ${meta.name}`} checked={s.enabled} disabled={readOnly || meta.required} onCheckedChange={(v) => setStage(key, { enabled: v })} />{meta.required && <span className="text-xs text-muted-foreground">Bắt buộc</span>}</div></td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        <div className="border-t px-3 py-2.5">
-          <Button variant="outline" size="sm" onClick={addCustom}><Plus />Thêm bước</Button>
-        </div>
+        <div className="border-t px-3 py-2.5"><Button variant="outline" size="sm" onClick={addCustom}><Plus />Thêm bước</Button></div>
       </section>
-
       <section aria-label="Thông báo và nhắc hạn" className="rounded-lg border">
         <h2 className="border-b px-4 py-3 text-sm font-semibold">Thông báo &amp; nhắc hạn</h2>
         <div className="grid gap-x-8 gap-y-4 p-4 md:grid-cols-2">
-          <label className="flex items-start gap-3 text-sm">
-            <Switch aria-label="Thông báo khi hồ sơ đến bước" className="mt-0.5" checked={notify.onArrival} onCheckedChange={(v) => setNotify({ onArrival: v })} />
-            <span><span className="font-medium">Thông báo khi hồ sơ đến bước</span><span className="block text-xs text-muted-foreground">Gửi cho người xử lý của bước mới.</span></span>
-          </label>
-          <label className="flex items-start gap-3 text-sm">
-            <Switch aria-label="Cảnh báo quá hạn" className="mt-0.5" checked={notify.overdueAlert} onCheckedChange={(v) => setNotify({ overdueAlert: v })} />
-            <span><span className="font-medium">Cảnh báo quá hạn</span><span className="block text-xs text-muted-foreground">Đánh dấu và nhắc khi hồ sơ vượt hạn xử lý của bước.</span></span>
-          </label>
-          <label className="flex items-center gap-3 text-sm">
-            <span className="font-medium">Nhắc trước hạn</span>
-            <input
-              aria-label="Nhắc trước hạn"
-              type="number"
-              min={0}
-              max={30}
-              className="h-9 w-20 rounded-md border bg-card px-2 text-sm"
-              value={notify.remindBeforeDays}
-              onChange={(e) => setNotify({ remindBeforeDays: e.target.value === "" ? 0 : Number(e.target.value) })}
-            />
-            <span className="text-xs text-muted-foreground">ngày (0 = không nhắc)</span>
-          </label>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <span className="font-medium">Kênh gửi</span>
-            <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Kênh thông báo trên hệ thống" checked={notify.inApp} onChange={(e) => setNotify({ inApp: e.target.checked })} />Thông báo trên hệ thống</label>
-            <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Kênh email" checked={notify.email} onChange={(e) => setNotify({ email: e.target.checked })} />Email</label>
-          </div>
+          <label className="flex items-start gap-3 text-sm"><Switch aria-label="Thông báo khi hồ sơ đến bước" className="mt-0.5" checked={notify.onArrival} onCheckedChange={(v) => setNotify({ onArrival: v })} /><span><span className="font-medium">Thông báo khi hồ sơ đến bước</span><span className="block text-xs text-muted-foreground">Gửi cho người xử lý của bước mới.</span></span></label>
+          <label className="flex items-start gap-3 text-sm"><Switch aria-label="Cảnh báo quá hạn" className="mt-0.5" checked={notify.overdueAlert} onCheckedChange={(v) => setNotify({ overdueAlert: v })} /><span><span className="font-medium">Cảnh báo quá hạn</span><span className="block text-xs text-muted-foreground">Đánh dấu và nhắc khi hồ sơ vượt hạn xử lý của bước.</span></span></label>
+          <label className="flex items-center gap-3 text-sm"><span className="font-medium">Nhắc trước hạn</span><input aria-label="Nhắc trước hạn" type="number" min={0} max={30} className="h-9 w-20 rounded-md border bg-card px-2 text-sm" value={notify.remindBeforeDays} onChange={(e) => setNotify({ remindBeforeDays: e.target.value === "" ? 0 : Number(e.target.value) })} /><span className="text-xs text-muted-foreground">ngày (0 = không nhắc)</span></label>
+          <div className="flex flex-wrap items-center gap-4 text-sm"><span className="font-medium">Kênh gửi</span><label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Kênh thông báo trên hệ thống" checked={notify.inApp} onChange={(e) => setNotify({ inApp: e.target.checked })} />Thông báo trên hệ thống</label><label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Kênh email" checked={notify.email} onChange={(e) => setNotify({ email: e.target.checked })} />Email</label></div>
         </div>
       </section>
     </AppShell>
   );
 }
 
-/** Droplist chọn nhiều bước được trả về. */
-function ReturnPicker({
-  label,
-  value,
-  options,
-  handlerOf,
-  onChange,
-}: {
-  label: string;
-  value: StageKey[];
-  options: StageKey[];
-  handlerOf: (k: StageKey) => string;
-  onChange: (next: StageKey[]) => void;
-}) {
-  if (!options.length) return <span className="text-xs text-muted-foreground">Không có bước trước</span>;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" aria-label={label} className="flex h-9 w-52 items-center justify-between gap-2 rounded-md border bg-card px-2 text-left text-sm">
-          <span className={cn("truncate", !value.length && "text-muted-foreground")}>{value.length ? value.map(handlerOf).join(", ") : "Không cho trả về"}</span>
-          <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 bg-card p-1">
-        <button
-          type="button"
-          className={cn("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent", !value.length && "font-medium text-primary")}
-          onClick={() => onChange([])}
-        >
-          <span className="w-4">{!value.length && <Check className="h-4 w-4" />}</span>
-          Không cho trả về
-        </button>
-        <div className="my-1 border-t" />
-        {options.map((target) => (
-          <label key={target} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-primary"
-              aria-label={`${label}: ${STAGES[target].name}`}
-              checked={value.includes(target)}
-              onChange={(e) => onChange(e.target.checked ? STAGE_ORDER.filter((k) => k === target || value.includes(k)) : value.filter((k) => k !== target))}
-            />
-            <span>
-              {STAGES[target].name}
-              <span className="block text-xs text-muted-foreground">{handlerOf(target)}</span>
-            </span>
-          </label>
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
+function ReturnPicker({ label, value, options, handlerOf, onChange }: { label: string; value: StageKey[]; options: StageKey[]; handlerOf: (k: StageKey) => string; onChange: (next: StageKey[]) => void }) {
+  return <Popover><PopoverTrigger asChild><button type="button" aria-label={label} className="flex h-9 w-52 items-center justify-between gap-2 rounded-md border bg-card px-2 text-left text-sm"><span className={cn("truncate", !value.length && "text-muted-foreground")}>{value.length ? value.map(handlerOf).join(", ") : "Không cho trả về"}</span><ChevronDown className="h-4 w-4 shrink-0 opacity-60" /></button></PopoverTrigger><PopoverContent align="start" className="w-64 bg-card p-1"><button type="button" className={cn("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent", !value.length && "font-medium text-primary")} onClick={() => onChange([])}><span className="w-4">{!value.length && <Check className="h-4 w-4" />}</span>Không cho trả về</button><div className="my-1 border-t" />{options.map((target) => <label key={target} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" aria-label={`${label}: ${STAGES[target].name}`} checked={value.includes(target)} onChange={(e) => onChange(e.target.checked ? STAGE_ORDER.filter((k) => k === target || value.includes(k)) : value.filter((k) => k !== target))} /><span>{STAGES[target].name}<span className="block text-xs text-muted-foreground">{handlerOf(target)}</span></span></label>)}</PopoverContent></Popover>;
 }
 
 /** Chọn nhiều vai trò tham gia bước; vai trò chủ trì luôn có, không bỏ được. */

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CauHinhLuongDuyetRouteImport } from './routes/cau-hinh-luong-duyet'
 import { Route as NhanVienChuaDanhGiaRouteImport } from './routes/nhan-vien-chua-danh-gia'
+import { Route as SoanTrinhKyBclRouteImport } from './routes/soan-trinh-ky-bcl'
 import { Route as SoanTrinhKyGdRouteImport } from './routes/soan-trinh-ky-gd'
 import { Route as TaoDanhGiaRouteImport } from './routes/tao-danh-gia'
 import { Route as DanhGiaIdRouteImport } from './routes/danh-gia.$id'
@@ -29,6 +30,11 @@ const CauHinhLuongDuyetRoute = CauHinhLuongDuyetRouteImport.update({
 const NhanVienChuaDanhGiaRoute = NhanVienChuaDanhGiaRouteImport.update({
   id: '/nhan-vien-chua-danh-gia',
   path: '/nhan-vien-chua-danh-gia',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SoanTrinhKyBclRoute = SoanTrinhKyBclRouteImport.update({
+  id: '/soan-trinh-ky-bcl',
+  path: '/soan-trinh-ky-bcl',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SoanTrinhKyGdRoute = SoanTrinhKyGdRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cau-hinh-luong-duyet': typeof CauHinhLuongDuyetRoute
   '/nhan-vien-chua-danh-gia': typeof NhanVienChuaDanhGiaRoute
+  '/soan-trinh-ky-bcl': typeof SoanTrinhKyBclRoute
   '/soan-trinh-ky-gd': typeof SoanTrinhKyGdRoute
   '/tao-danh-gia': typeof TaoDanhGiaRoute
   '/danh-gia/$id': typeof DanhGiaIdRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cau-hinh-luong-duyet': typeof CauHinhLuongDuyetRoute
   '/nhan-vien-chua-danh-gia': typeof NhanVienChuaDanhGiaRoute
+  '/soan-trinh-ky-bcl': typeof SoanTrinhKyBclRoute
   '/soan-trinh-ky-gd': typeof SoanTrinhKyGdRoute
   '/tao-danh-gia': typeof TaoDanhGiaRoute
   '/danh-gia/$id': typeof DanhGiaIdRoute
@@ -68,6 +76,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/cau-hinh-luong-duyet': typeof CauHinhLuongDuyetRoute
   '/nhan-vien-chua-danh-gia': typeof NhanVienChuaDanhGiaRoute
+  '/soan-trinh-ky-bcl': typeof SoanTrinhKyBclRoute
   '/soan-trinh-ky-gd': typeof SoanTrinhKyGdRoute
   '/tao-danh-gia': typeof TaoDanhGiaRoute
   '/danh-gia/$id': typeof DanhGiaIdRoute
@@ -78,6 +87,7 @@ export interface FileRouteTypes {
     | '/'
     | '/cau-hinh-luong-duyet'
     | '/nhan-vien-chua-danh-gia'
+    | '/soan-trinh-ky-bcl'
     | '/soan-trinh-ky-gd'
     | '/tao-danh-gia'
     | '/danh-gia/$id'
@@ -86,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/cau-hinh-luong-duyet'
     | '/nhan-vien-chua-danh-gia'
+    | '/soan-trinh-ky-bcl'
     | '/soan-trinh-ky-gd'
     | '/tao-danh-gia'
     | '/danh-gia/$id'
@@ -94,6 +105,7 @@ export interface FileRouteTypes {
     | '/'
     | '/cau-hinh-luong-duyet'
     | '/nhan-vien-chua-danh-gia'
+    | '/soan-trinh-ky-bcl'
     | '/soan-trinh-ky-gd'
     | '/tao-danh-gia'
     | '/danh-gia/$id'
@@ -103,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CauHinhLuongDuyetRoute: typeof CauHinhLuongDuyetRoute
   NhanVienChuaDanhGiaRoute: typeof NhanVienChuaDanhGiaRoute
+  SoanTrinhKyBclRoute: typeof SoanTrinhKyBclRoute
   SoanTrinhKyGdRoute: typeof SoanTrinhKyGdRoute
   TaoDanhGiaRoute: typeof TaoDanhGiaRoute
   DanhGiaIdRoute: typeof DanhGiaIdRoute
@@ -129,6 +142,13 @@ declare module '@tanstack/react-router' {
       path: '/nhan-vien-chua-danh-gia'
       fullPath: '/nhan-vien-chua-danh-gia'
       preLoaderRoute: typeof NhanVienChuaDanhGiaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/soan-trinh-ky-bcl': {
+      id: '/soan-trinh-ky-bcl'
+      path: '/soan-trinh-ky-bcl'
+      fullPath: '/soan-trinh-ky-bcl'
+      preLoaderRoute: typeof SoanTrinhKyBclRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/soan-trinh-ky-gd': {
@@ -159,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CauHinhLuongDuyetRoute: CauHinhLuongDuyetRoute,
   NhanVienChuaDanhGiaRoute: NhanVienChuaDanhGiaRoute,
+  SoanTrinhKyBclRoute: SoanTrinhKyBclRoute,
   SoanTrinhKyGdRoute: SoanTrinhKyGdRoute,
   TaoDanhGiaRoute: TaoDanhGiaRoute,
   DanhGiaIdRoute: DanhGiaIdRoute,

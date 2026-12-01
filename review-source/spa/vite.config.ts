@@ -16,7 +16,9 @@ const inlineAll = (): Plugin => ({
     let source = String(html.source);
     for (const [name, file] of Object.entries(bundle)) {
       if (file.type === "chunk" && file.isEntry) {
-        source = source.replace(new RegExp(`<script[^>]*src="[^"]*${name}"[^>]*></script>`), () => `<script type="module">${file.code}</script>`);
+        source = source
+          .replace(new RegExp(`<script[^>]*src="[^"]*${name}"[^>]*></script>`), "")
+          .replace("</body>", () => `<script>${file.code}</script>\n</body>`);
         delete bundle[name];
       } else if (file.type === "asset" && name.endsWith(".css")) {
         // Link CSS có thể chưa được chèn vào HTML ở bước này, nên tự chèn <style> vào <head>.
@@ -41,6 +43,6 @@ export default defineConfig({
     assetsInlineLimit: 100_000_000,
     cssCodeSplit: false,
     modulePreload: false,
-    rolldownOptions: { output: { codeSplitting: false } },
+    rolldownOptions: { output: { codeSplitting: false, format: "iife", name: "ReviewApp" } },
   },
 });

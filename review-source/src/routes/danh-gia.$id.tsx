@@ -1,18 +1,19 @@
 import { toast } from "sonner";
 import { EvaluationExportMenu } from "@/components/EvaluationExportMenu";
 import { TaskDetailDialog } from "@/components/TaskDetailDialog";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { evaluationCsvRows } from "@/lib/evaluation-csv";
 import { ExportEvaluationPdf } from "@/components/ExportEvaluationPdf";
 import { EditIcon } from "@/components/icons";
 import { CURRENT_USER, canActOnSelf, canSubmitEvaluation } from "@/lib/users";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useState } from "react";
-import { Check, ChevronDown, ClipboardCheck, Copy, Download, MessageSquare, MoreVertical, Save, Send, Undo2 } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { Check, ChevronDown, ClipboardCheck, Copy, Download, MessageSquare, MoreVertical, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { AppShell, StatusPill, statusStepClasses } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { AggregateForm, exportCsv, fieldClass, LABOR } from "@/components/AggregateForm";
+import { DirectorSigningDialog } from "@/components/DirectorSigningDialog";
 import { useEvaluations } from "@/components/evaluation-context";
 import { roleOf, statusLabelOf, statusToneOf,
   STATUS,
@@ -24,22 +25,31 @@ import { roleOf, statusLabelOf, statusToneOf,
   officeFor,
   selfEditable,
   totalScore,
+  unitTotalScore,
+  unitScoreTotal,
   allocatedTotal,
   cqttTaskTotal,
   cqttGroupsFromTasks,
   cqttTaskScores,
   cqttTotal,
   councilAutoKi,
+  defaultUnitSubsection,
   rating,
+  assignedTargetPeriodLabel,
+  UNIT_SECTION_LABELS,
+  UNIT_SUBSECTION_LABELS,
   templateResult,
   getEvaluation,
   type Evaluation,
   type Criterion,
+  type UnitSection,
   type Action,
   type Draft,
   isSupportCommenterOf,
   isSupportMemberOf,
   supportOpinionOf,
+  canonicalRole,
+  isPerformerRole,
 } from "@/lib/evaluation";
 import { CreateEvaluationDialog, EVALUATION_FORM_ACTIONS_ID } from "@/components/CreateEvaluationDialog";
 import { STAGES, handlerFor, returnLabel, slaFor, slaLabel, stageOf, type StageKey } from "@/lib/workflow";
@@ -65,7 +75,8 @@ function Detail() {
   const navigate = Route.useNavigate();
   const ev = evaluations.find((e) => e.id === id) ?? loaded;
   if (!ev) throw notFound();
-  const editAllowed = ev.step !== "done" && roleOf(ev) === previewRole && (ev.step !== "self" || canActOnSelf(ev, CURRENT_USER));
+  const strategyOffice = previewRole === "strategy" && ev.block === "Khối Đơn vị" && ev.step === "office";
+  const editAllowed = ev.step !== "done" && (strategyOffice || roleOf(ev) === canonicalRole(previewRole) && (ev.step !== "self" || previewRole === "cqdv" || canActOnSelf(ev, CURRENT_USER)));
   const showView = () => { void navigate({ search: {} }); };
   // CQTT vào phiếu ở bước chấm điểm thì chấm ngay, không phải bấm "Đánh giá" thêm lần nữa.
   const councilDirect = previewRole === "council" && ["council", "council_adjust"].includes(ev.step);
@@ -83,6 +94,20 @@ function Detail() {
 }
 export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished, onCouncilSaved }: { ev: Evaluation; readOnly?: boolean; onEdit?: (() => void) | undefined; onCqttFinished?: (() => void) | undefined; onCouncilSaved?: (() => void) | undefined }) {
   const { previewRole, updateEvaluation, workflows, commentSupport, confirmSupport } = useEvaluations();
+  // CQ/CQĐV xem phiếu của người thực hiện thuộc Khối Đơn vị: chỉ mở dữ liệu
+  // Tổng hợp KPI sau khi Ban Chiến lược đã tổng hợp phiếu đó.
+  const cqdvUnitDetail = previewRole === "cqdv" && ev.block === "Khối Đơn vị";
+  const cqdvKpiReady = cqdvUnitDetail && !!ev.officeSummarized;
+  const detailTabs: (readonly ["personal" | "kpi" | "ki", string])[] = cqdvUnitDetail
+    ? ([
+        ["personal", "Phiếu đánh giá"],
+        ...(cqdvKpiReady ? [["ki", "Tổng hợp KPI"] as const] : []),
+      ] as const)
+    : ([
+        ["personal", "Phiếu đánh giá"],
+        ["kpi", "Tổng hợp đánh giá"],
+        ["ki", "Tổng hợp KPI"],
+      ] as const);
   const [tab, setTab] = useState<"personal" | "kpi" | "ki" | "appendix" | "assignment">(
     (previewRole === "cqtt" && ev.step === "cqtt" || previewRole === "council" && ["council", "council_adjust"].includes(ev.step)) && !readOnly
       ? "personal"
@@ -92,6 +117,9 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
           ? "kpi"
           : "personal",
   );
+  useEffect(() => {
+    if (!detailTabs.some(([key]) => key === tab)) setTab("personal");
+  }, [cqdvKpiReady, cqdvUnitDetail, tab]);
   const [items, setItems] = useState<Criterion[]>(ev.criteria.map((c) => ({ ...c, council: previewRole === "council" && !ev.councilReviewed && !ev.councilTaskScored ? undefined : c.council })));
   const [aggregateDraft, setAggregateDraft] = useState<Draft>({});
   const [cqttTouched, setCqttTouched] = useState(false);
@@ -104,7 +132,12 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const [responseNote, setResponseNote] = useState(ev.responseNote ?? "");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const own = !readOnly && ev.step !== "ceo" && roleOf(ev) === previewRole && (ev.step !== "self" || canActOnSelf(ev, CURRENT_USER));
+  const [unitSigningOpen, setUnitSigningOpen] = useState(false);
+  const strategyOffice = previewRole === "strategy" && ev.block === "Khối Đơn vị" && ev.step === "office";
+  const unitNotified = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && !!ev.officeSummarized && !!ev.unitNotifiedAt;
+  const cqdvResponse = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && ev.step === "self" && !!ev.officeReturnPending;
+  const cqdvReferenceScores = cqdvResponse ? items.map((item) => item.cqtt ?? item.council ?? null) : null;
+  const own = !readOnly && ev.step !== "ceo" && (strategyOffice || roleOf(ev) === canonicalRole(previewRole) && (ev.step !== "self" || canActOnSelf(ev, CURRENT_USER)));
   // Tổ giúp việc: 4 bộ phận đều gửi điều chỉnh được; Văn phòng (đại diện) gửi CQTT; 3 bộ phận còn lại cho ý kiến.
   const supportMember = ev.step === "support" && isSupportMemberOf(ev.block, previewRole);
   const [supportNote, setSupportNote] = useState("");
@@ -112,17 +145,19 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const canSelf = own && selfEditable(ev, previewRole);
   const canRespond = own && ev.step === "response";
   // CQTT chấm từng công việc ngay trên form Phiếu đánh giá, cột QLTT đánh giá.
-  const canCqttTasks = own && (ev.step === "cqtt" || ev.step === "cqtt_report");
+  const canCqttTasks = own && (ev.step === "cqtt" || ev.step === "cqtt_report" || strategyOffice);
   const canCouncilTasks = own && previewRole === "council" && ["council", "council_adjust"].includes(ev.step);
-  const showCouncilTasks = previewRole !== "performer" && (previewRole === "council" || !!ev.councilTaskScored);
-  const qlttSummaryScore = ["council", "council_adjust", "ceo", "approved", "dispatch", "sign", "done"].includes(ev.step)
-    ? allocatedTotal(items)
-    : items.some(c => c.cqtt !== undefined) ? cqttTaskTotal(items) : cqttTotal(ev);
+  const showCouncilTasks = !isPerformerRole(previewRole) && (previewRole === "council" || !!ev.councilTaskScored);
+  const qlttSummaryScore = ev.block === "Khối Đơn vị" && items.some(c => c.cqtt !== undefined)
+    ? unitScoreTotal(items, "cqtt")
+    : ["council", "council_adjust", "ceo", "approved", "dispatch", "sign", "done"].includes(ev.step)
+      ? allocatedTotal(items)
+      : items.some(c => c.cqtt !== undefined) ? cqttTaskTotal(items) : cqttTotal(ev);
   // Điểm QLTT đã lưu hiển thị chỉ đọc; bấm Chỉnh sửa để sửa tiếp trước khi Hoàn tất đánh giá.
   const [cqttEditing, setCqttEditing] = useState(!ev.criteria.some((c) => c.cqtt !== undefined));
   const cqttInputs = canCqttTasks && cqttEditing;
-  // Đánh giá tuân thủ: CQTT, GĐ đều được đánh giá ở bước của mình.
-  const canCompliance = own && ["cqtt", "cqtt_report", "council", "council_adjust", "ceo"].includes(ev.step);
+  // Đánh giá tuân thủ: BCL được chỉnh sửa tại bước BCL thẩm định của Khối Đơn vị.
+  const canCompliance = own && (strategyOffice || ["cqtt", "cqtt_report", "council", "council_adjust", "ceo"].includes(ev.step));
   const [compliance, setCompliance] = useState({
     locationCompliance: ev.locationCompliance ?? "",
     laborCompliance: ev.laborCompliance ?? "",
@@ -144,7 +179,21 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
     approvedScore: undefined, approvedKi: undefined,
   };
   if (councilReady) preview.ki = councilAutoKi(preview);
-  const result = templateResult(councilPreview || cqttPreview ? preview : ev);
+  // BCL thẩm định phiếu Khối Đơn vị đang xem điểm QLTT trên từng nhiệm vụ.
+  // Khi đã chấm đủ, hiển thị ngay Ki dự kiến; không cần chờ bước trình ký TGĐ.
+  const bclScoreReady = previewRole === "strategy" && ev.block === "Khối Đơn vị"
+    && items.length > 0
+    && items.filter((item) => item.unitSection !== "F").every((item) => item.cqtt !== undefined);
+  const bclPreview: Evaluation = bclScoreReady
+    ? { ...preview, councilScore: unitScoreTotal(items, "cqtt"), councilReviewed: true, ki: councilAutoKi({ ...preview, councilScore: unitScoreTotal(items, "cqtt") }) }
+    : preview;
+  const cqdvResponseReady = cqdvResponse
+    && items.filter((item) => item.unitSection !== "F").every((item) => item.cqtt !== undefined);
+  const cqdvResponseScore = cqdvResponseReady ? unitScoreTotal(items, "cqtt") : undefined;
+  const cqdvResponsePreview: Evaluation = cqdvResponseScore !== undefined
+    ? { ...preview, councilScore: cqdvResponseScore, councilReviewed: true, ki: councilAutoKi({ ...preview, councilScore: cqdvResponseScore }) }
+    : preview;
+  const result = templateResult(councilPreview || cqttPreview || bclScoreReady ? bclPreview : cqdvResponseReady ? cqdvResponsePreview : ev);
   // Trả về theo cấu hình luồng duyệt: người xử lý chọn bước đích trong danh sách được phép.
   const flow = workflows[ev.block];
   const fromStage = stageOf(ev.step);
@@ -165,9 +214,9 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const returnAction: Action = ev.step === "cqtt" ? "request" : "return";
   // Văn phòng thẩm định và Tổ giúp việc gửi điều chỉnh qua popup nhập lý do.
   const opinions = (ev.history ?? []).filter((h) => h.note?.trim());
-  const popupReturn = supportMember || (previewRole === "office" && ev.step === "office");
+  const popupReturn = supportMember || strategyOffice || (previewRole === "office" && ev.step === "office");
   const returnText =
-    (previewRole === "office" && ev.step === "office") || supportMember ? "Gửi điều chỉnh" : ev.step === "cqtt" ? "Gửi điều chỉnh" : allowedReturns.length !== 1 ? "Trả về" : ev.step === "custom" ? `Trả về ${handlerFor(ev.block, allowedReturns[0]!)}` : returnLabel(ev.block, fromStage, allowedReturns[0]!);
+    strategyOffice || (previewRole === "office" && ev.step === "office") || supportMember ? "Gửi điều chỉnh" : ev.step === "cqtt" ? "Gửi điều chỉnh" : allowedReturns.length !== 1 ? "Trả về" : ev.step === "custom" ? `Trả về ${handlerFor(ev.block, allowedReturns[0]!)}` : returnLabel(ev.block, fromStage, allowedReturns[0]!);
   const run = (action?: Action, requestReasonOverride?: string) => {
     let patch: Draft =
       own && (["office", "cqtt", "council", "council_adjust"].includes(ev.step) || (ev.step === "ceo" && action === "approve"))
@@ -212,13 +261,17 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
     : ev.step === "self"
       ? [{ action: "submit", label: "Gửi đánh giá" }]
       : ev.step === "office"
-        ? [{ action: "send", label: "Gửi tổ giúp việc" }]
+        ? strategyOffice
+          ? (ev.block === "Khối Đơn vị"
+            ? []
+            : [{ action: "send", label: "Trình ký CQ" }, { action: "sign_letter", label: "Trình ký công văn" }])
+          : [{ action: "send", label: "Gửi tổ giúp việc" }]
         : ev.step === "support"
         ? [{ action: "send", label: "Gửi CQTT" }]
         : ev.step === "cqtt"
           ? [{ action: "finish", label: "Hoàn tất đánh giá" }]
-          : ev.step === "response"
-            ? [{ action: "respond", label: "Gửi phản hồi CQTT" }]
+              : ev.step === "response"
+                ? [{ action: "respond", label: ev.block === "Khối Cơ quan" ? "Gửi đánh giá" : "Gửi phản hồi CQTT" }]
             : ev.step === "cqtt_report"
               ? [{ action: "send", label: "Gửi báo cáo CQTT" }]
               : ["council", "council_adjust"].includes(ev.step)
@@ -247,10 +300,23 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
     exportCsv(`Danh-gia-${ev.id}`, evaluationCsvRows([{ ...ev, ...aggregateDraft, ...compliance, criteria: items, ...((councilPreview || cqttPreview) ? { councilScore: preview.councilScore, ki: preview.ki, councilReviewed: preview.councilReviewed } : {}) }], tab === "kpi" ? "kpi" : tab === "ki" ? "ki" : "personal"));
   }
   const active: string = ev.step === "custom" ? `custom:${ev.customStageId}` : mainStage(ev.step);
+  const unitFlowSteps: { key: string; label: string; actor: string }[] = [
+    { key: "self", label: "Chờ tự đánh giá", actor: "CQĐV" },
+    { key: "office", label: "BCL thẩm định", actor: "Ban Chiến lược" },
+    { key: "ceo", label: "Đang trình ký", actor: "PTGĐ chuyên trách" },
+    { key: "approved", label: "Đã phê duyệt", actor: "PTGĐ chuyên trách" },
+  ];
+  const unitActive = ev.step === "custom"
+    ? active
+    : ["support", "cqtt", "council"].includes(ev.step) ? "office"
+      : ["dispatch", "sign"].includes(ev.step) ? "ceo"
+        : active;
   // Tiến trình theo cấu hình luồng duyệt: chỉ hiện bước đang áp dụng (kèm bước tùy chỉnh); bước đã tắt bị bỏ qua.
   const stageForMain = (key: string): StageKey | null => (key === "approved" || key.startsWith("custom:") ? null : (key as StageKey));
-  const shownSteps: { key: string; label: string; actor: string }[] = MAIN_STEPS.filter((s) => {
+  const shownSteps: { key: string; label: string; actor: string }[] = ev.block === "Khối Đơn vị" ? unitFlowSteps : MAIN_STEPS.filter((s) => {
     const stage = stageForMain(s.key);
+    // Khối Cơ quan gửi thẳng vào Tổ giúp việc; không hiển thị bước Văn phòng thẩm định riêng.
+    if (ev.block === "Khối Cơ quan" && s.key === "office") return false;
     return !stage || s.key === active || flow.stages.find((x) => x.key === stage)?.enabled;
   }).flatMap((s) => [
     s,
@@ -258,7 +324,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
       .filter((cs) => cs.after === s.key && (cs.enabled || active === `custom:${cs.id}`))
       .map((cs) => ({ key: `custom:${cs.id}`, label: cs.name, actor: cs.handler })),
   ]);
-  const activeIndex = shownSteps.findIndex((s) => s.key === active);
+  const activeIndex = shownSteps.findIndex((s) => s.key === (ev.block === "Khối Đơn vị" ? unitActive : active));
   const sla = slaFor(ev);
   return (
     <AppShell
@@ -274,7 +340,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
         <>
 
           {readOnly && onEdit && ((previewRole === "cqtt" && ev.step === "cqtt" || previewRole === "council" && ["council", "council_adjust"].includes(ev.step)) ? <Button onClick={onEdit}><ClipboardCheck />Đánh giá</Button> : <Button variant="outline" onClick={onEdit}><EditIcon />Chỉnh sửa</Button>)}
-          {readOnly && ev.step === "self" && previewRole === "performer" && canSubmitEvaluation(ev, CURRENT_USER) && <Button onClick={() => run("submit")}><Send />Gửi đánh giá</Button>}
+          {readOnly && ev.step === "self" && isPerformerRole(previewRole) && canSubmitEvaluation(ev, CURRENT_USER) && <Button onClick={() => run("submit")}><Send />Gửi đánh giá</Button>}
           {canCqttTasks && !cqttEditing && (
             <Button variant="outline" onClick={() => { setCqttEditing(true); setTab("personal"); }}>
               <EditIcon />
@@ -295,7 +361,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
           )}
           {visibleActions.map((a) => (
             <Button
-              key={a.action}
+              key={`${a.action}-${a.label}`}
               variant={a.outline ? "return" : "default"}
               onClick={() => { if ((a.action === "request" && previewRole === "cqtt") || (a.action === "return" && popupReturn)) { setRequestReason(note.trim() || ev.note || ""); setRequestError(""); setRequestOpen(true); } else run(a.action); }}
             >
@@ -303,6 +369,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
               {a.label}
             </Button>
           ))}
+          {unitNotified && <Button onClick={() => setUnitSigningOpen(true)}><Send />Trình ký</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="Xuất file" title="Xuất file"><MoreVertical /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -313,6 +380,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
         </>
       }
     >
+      <DirectorSigningDialog evaluations={[ev]} open={unitSigningOpen} onOpenChange={setUnitSigningOpen} />
       <Dialog open={requestOpen} onOpenChange={setRequestOpen}>
         <DialogContent className="sm:max-w-lg">
           <form onSubmit={event => {
@@ -321,7 +389,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
             const issue = popupReturn ? run("return", requestReason) : run("request", requestReason);
             if (issue) setRequestError(issue); else setRequestOpen(false);
           }}>
-            <DialogHeader><DialogTitle>Gửi điều chỉnh</DialogTitle><DialogDescription>{popupReturn ? `${supportMember ? `${ROLES[previewRole]} (Tổ giúp việc) gửi điều chỉnh. ` : ""}Nhập nội dung cần CQ/CQĐV bổ sung hoặc chỉnh sửa. Phiếu sẽ quay lại người gửi để cập nhật, sau đó Văn phòng thẩm định lại.` : "Nhập lý do gửi CQ/CQĐV phản hồi. Nội dung được lưu vào cột Lý do trong Tổng hợp đánh giá."}</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle>Gửi điều chỉnh</DialogTitle></DialogHeader>
             <label className="my-4 block space-y-2 text-sm font-medium">Lý do điều chỉnh <span className="text-primary">*</span>
               <textarea autoFocus aria-label="Lý do gửi điều chỉnh" className="mt-2 block min-h-28 w-full rounded-md border border-input bg-card p-3 text-sm font-normal" value={requestReason} onChange={event => { setRequestReason(event.target.value); setRequestError(""); }} placeholder="Nhập lý do yêu cầu điều chỉnh..." />
             </label>
@@ -346,7 +414,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
       >
         {shownSteps.map((s, i) => {
           const complete = i < activeIndex || active === "approved";
-          const current = s.key === active;
+          const current = s.key === (ev.block === "Khối Đơn vị" ? unitActive : active);
           return (
             <li
               key={s.key}
@@ -437,13 +505,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
             role="tablist"
             aria-label="Form hồ sơ"
           >
-            {(
-              [
-                ["personal", "Phiếu đánh giá"],
-                ["kpi", "Tổng hợp đánh giá"],
-                ["ki", "Tổng hợp KPI"],
-              ] as const
-            )
+            {detailTabs
               // Văn phòng thẩm định: chỉ có Phiếu đánh giá, chưa có dữ liệu Tổng hợp.
               .filter(([key]) => !["office", "support"].includes(ev.step) || key === "personal")
               .map(([key, label]) => (
@@ -471,14 +533,16 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
               <PersonalTable
                 items={items}
                 assignment={tab === "assignment"}
+                unitForm={ev.block === "Khối Đơn vị"}
+                period={ev.period}
                 canSelf={canSelf && tab === "personal"}
                 canResult={(canSelf || canRespond) && tab === "personal"}
                 canCqtt={cqttInputs && tab === "personal"}
                 showCouncil={showCouncilTasks}
                 canCouncil={canCouncilTasks && tab === "personal"}
                 councilVisible={!["council", "council_adjust"].includes(ev.step) || !!ev.councilReviewed}
-                cqttRef={ev.step === "response" || showCouncilTasks ? cqttTaskScores(ev.criteria, cqttTotal(ev)) : null}
-                onChange={(next) => { setItems(next); if (canCqttTasks || canCouncilTasks) setCqttTouched(true); }}
+                cqttRef={cqdvResponse ? cqdvReferenceScores : ev.step === "response" || showCouncilTasks ? cqttTaskScores(items, cqttTotal(ev)) : null}
+                onChange={(next) => { if (ev.block === "Khối Đơn vị" && (unitTotalScore(next) > 5 || unitScoreTotal(next, "cqtt") > 5 || unitScoreTotal(next, "council") > 5)) { setError("Tổng điểm KPI cộng điểm cộng không được vượt quá 5."); return; } setError(""); setItems(next); if (canCqttTasks || canCouncilTasks) setCqttTouched(true); }}
                 onOpenTask={setTaskIndex}
               />
               {taskIndex !== null && items[taskIndex] && <TaskDetailDialog ev={ev} criterion={items[taskIndex]!} index={taskIndex} onClose={() => setTaskIndex(null)} />}
@@ -500,7 +564,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
             <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-3 text-sm" data-testid="review-score-summary">
               <div>
                 <div className="text-xs text-muted-foreground">CBNV tự đánh giá</div>
-                <div className="font-semibold">{totalScore(items).toFixed(2)}</div>
+                <div className="font-semibold">{(ev.block === "Khối Đơn vị" ? unitTotalScore(items) : totalScore(items)).toFixed(2)}</div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">QLTT đánh giá</div>
@@ -693,6 +757,8 @@ function actionLabel(action: string) {
 function PersonalTable({
   items,
   assignment,
+  unitForm,
+  period,
   canSelf,
   canResult,
   canCqtt = false,
@@ -709,6 +775,8 @@ function PersonalTable({
   cqttRef?: (number | null)[] | null;
   items: Criterion[];
   assignment: boolean;
+  unitForm: boolean;
+  period: string;
   canSelf: boolean;
   canResult: boolean;
   canCqtt?: boolean;
@@ -720,10 +788,11 @@ function PersonalTable({
 }) {
   // Cột QLTT đánh giá: điểm CQTT chấm từng công việc; sau CQTT là điểm phân bổ.
   const cqttScored = items.some((c) => c.cqtt !== undefined);
+  const assignedTargetLabel = assignedTargetPeriodLabel(period);
   const qlttTotal = cqttRef
     ? Math.round(items.reduce((s, c, i) => s + c.weight * (cqttRef[i] ?? 0), 0) * 100) / 100
     : canCqtt || (cqttScored && allocatedTotal(items) === null)
-      ? (cqttScored ? cqttTaskTotal(items) : null)
+      ? (cqttScored ? (unitForm ? unitScoreTotal(items, "cqtt") : cqttTaskTotal(items)) : null)
       : councilVisible ? allocatedTotal(items) : null;
   const update = (index: number, patch: Partial<Criterion>) =>
     onChange(items.map((c, i) => (i === index ? { ...c, ...patch } : c)));
@@ -745,11 +814,13 @@ function PersonalTable({
                 {h === "Tỷ trọng (%)" ? <span className="inline-flex flex-col items-center justify-center whitespace-nowrap leading-snug"><span>Tỷ trọng</span><span>(%)</span></span> : h}{h === "Mục tiêu nhiệm vụ/công việc" && <span className="block font-normal italic">(Kết quả mong đợi đối với nhiệm vụ/công việc)</span>}{h === "Phương pháp đo" && <span className="block font-normal italic">(công thức hoặc mô tả cách tính)</span>}{h === "Đơn vị đo" && <span className="block font-normal italic">(số, số lượng, %, điểm, ...)</span>}
               </th>
             ))}
+            {unitForm && <th rowSpan={2} className="min-w-36 px-2 py-3 text-center font-medium">{assignedTargetLabel}</th>}
             <th colSpan={3} className="border-b px-2 py-2 text-center font-medium">
               Các mức chỉ tiêu
             </th>
             {["Ngày bắt đầu", "Ngày hoàn thành"].map(h => <th key={h} rowSpan={2} className={cn("px-2 py-3 font-medium", h === "STT" && "sticky left-0 z-20 w-12 min-w-12 max-w-12 bg-muted text-center", h === "TT" && "sticky left-12 z-20 w-12 min-w-12 max-w-12 bg-muted text-center", h === "Mục tiêu nhiệm vụ/công việc" && "sticky left-24 z-20 w-72 min-w-72 max-w-72 bg-muted shadow-[2px_0_0_0_var(--color-border)]", h === "Tỷ trọng (%)" && "text-center", (h === "Ngày bắt đầu" || h === "Ngày hoàn thành") && "whitespace-nowrap")}>{h}</th>)}
             {!assignment && <th colSpan={3} className="border-b px-2 py-2 text-center font-medium">Đánh giá kết quả thực hiện mục tiêu nhiệm vụ/công việc</th>}
+            {!assignment && <th rowSpan={2} className="px-2 py-3 text-center font-medium">Thao tác</th>}
           </tr>
           <tr>
             {["Tối thiểu (T - Threshold)", "Mong đợi (B - Base)", "Thách thức (S - Stretch)"].map((h) => (
@@ -787,18 +858,18 @@ function PersonalTable({
           </tr>
         </thead>
         <tbody>
-          {(
-            [
-              ["A", "A. Nhiệm vụ trọng tâm"],
-              ["B-I", "B.I. Mục tiêu theo chức năng"],
-              ["B-II", "B.II. Kiểm soát ngành dọc"],
-            ] as const
+          {(unitForm
+            ? (Object.entries(UNIT_SECTION_LABELS) as [string, string][]).map(([section, label]) => [section, label] as const)
+            : [["A", "A. Nhiệm vụ trọng tâm"], ["B-I", "B.I. Mục tiêu theo chức năng"], ["B-II", "B.II. Kiểm soát ngành dọc"]] as const
           ).map(([group, label]) => (
             <GroupRows
               key={group}
+              group={group}
               label={label}
-              rows={items.map((c, i) => ({ c, i })).filter(({ c }) => c.group === group)}
+              headerClassName={unitForm ? "bg-rose-50 text-red-600" : undefined}
+              rows={items.map((c, i) => ({ c, i })).filter(({ c }) => unitForm ? c.unitSection === group : c.group === group)}
               assignment={assignment}
+              unitForm={unitForm}
               canSelf={canSelf}
               canResult={canResult}
               canCqtt={canCqtt}
@@ -807,6 +878,8 @@ function PersonalTable({
               councilVisible={councilVisible}
               cqttRef={cqttRef}
               update={update}
+              onAddBonus={unitForm && group === "F" && canCqtt ? () => onChange([...items, { group: "B-I", unitSection: "F", goal: "Điểm cộng", kpi: "", method: "", unit: "", weight: 0, target: { t: "", b: "", s: "" }, result: "", self: 0 }]) : undefined}
+              onDeleteBonus={unitForm && canCqtt ? (index) => onChange(items.filter((_, itemIndex) => itemIndex !== index)) : undefined}
               onOpenTask={onOpenTask}
             />
           ))}
@@ -815,10 +888,11 @@ function PersonalTable({
               Tổng tỷ trọng
             </td>
             <td className="text-center">{Math.round(items.reduce((s, c) => s + c.weight, 0) * 100)}%</td>
+            {unitForm && <td />}
             <td colSpan={assignment ? 5 : 6} className="whitespace-nowrap px-3 text-right">{!assignment && "Tổng điểm (Ʃ Tỷ trọng * Điểm)"}</td>
             {!assignment && (
               <>
-                <td className="px-3 text-center">{totalScore(items).toFixed(2)}</td>
+                <td className="px-3 text-center">{(unitForm ? unitTotalScore(items) : totalScore(items)).toFixed(2)}</td>
                 {!showCouncil && <td className="px-3 text-center text-primary" data-testid="qltt-total">{qlttTotal?.toFixed(2) ?? "—"}</td>}
                 {showCouncil && <td className="px-3 text-center font-semibold text-primary" data-testid="council-task-total">{allocatedTotal(items)?.toFixed(2) ?? "—"}</td>}
               </>
@@ -826,7 +900,7 @@ function PersonalTable({
           </tr>
           {!assignment && (
             <tr className="border-t">
-              <td colSpan={14} className="px-3 py-3 text-right font-semibold">Xếp loại kết quả thực hiện mục tiêu nhiệm vụ</td>
+              <td colSpan={unitForm ? 15 : 14} className="px-3 py-3 text-right font-semibold">Xếp loại kết quả thực hiện mục tiêu nhiệm vụ</td>
               {!showCouncil && <td className="whitespace-nowrap px-3 py-3 font-semibold text-primary" data-testid="qltt-rating">
                 {qlttTotal === null ? "—" : rating(qlttTotal).label}
               </td>}
@@ -841,9 +915,12 @@ function PersonalTable({
   );
 }
 function GroupRows({
+  group,
   label,
+  headerClassName,
   rows,
   assignment,
+  unitForm,
   canSelf,
   canResult,
   canCqtt,
@@ -852,13 +929,18 @@ function GroupRows({
   councilVisible,
   cqttRef,
   update,
+  onAddBonus,
+  onDeleteBonus,
   onOpenTask,
 }: {
+  group: string;
   onOpenTask?: ((index: number) => void) | undefined;
   cqttRef: (number | null)[] | null;
   label: string;
+  headerClassName?: string | undefined;
   rows: { c: Criterion; i: number }[];
   assignment: boolean;
+  unitForm: boolean;
   canSelf: boolean;
   canResult: boolean;
   canCqtt: boolean;
@@ -866,19 +948,38 @@ function GroupRows({
   showCouncil: boolean;
   canCouncil: boolean;
   update: (i: number, patch: Partial<Criterion>) => void;
+  onAddBonus?: (() => void) | undefined;
+  onDeleteBonus?: ((index: number) => void) | undefined;
 }) {
   const date = (v: string | undefined) => (v ? v.split("-").reverse().join("/") : "—");
+  const [bonusDrafts, setBonusDrafts] = useState<Record<string, string>>({});
+  const updateBonusInput = (i: number, fieldName: "self" | "cqtt", raw: string) => {
+    const key = `${i}-${fieldName}`;
+    setBonusDrafts((drafts) => ({ ...drafts, [key]: raw }));
+    if (raw === "" || raw === "." || raw.endsWith(".")) return;
+    if (!/^\d*(\.\d{0,2})?$/.test(raw)) return;
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= 0 && value <= 5) update(i, fieldName === "self" ? { self: value } : { cqtt: value });
+  };
+  const subsections = UNIT_SUBSECTION_LABELS[group as UnitSection] ?? [];
+  const subsectionOf = (criterion: Criterion) => criterion.unitSubsection ?? defaultUnitSubsection({ ...criterion, unitSection: criterion.unitSection });
+  const orderedRows = unitForm && subsections.length
+    ? subsections.flatMap((sub) => rows.filter(({ c }) => subsectionOf(c) === sub.key))
+    : rows;
   return (
     <>
-      <tr className="bg-accent/50 text-primary">
-        <td colSpan={assignment ? 12 : 15} className="px-2 py-2 text-xs font-semibold">
-          <div className="sticky left-0 w-fit max-w-[384px]">{label}</div>
+      <tr className={cn("bg-accent/50 text-primary", headerClassName)}>
+          <td colSpan={assignment ? (unitForm ? 13 : 12) : (unitForm ? 17 : 16)} className="px-2 py-2 text-xs font-semibold">
+          <div className="sticky left-0 w-fit max-w-[700px]">{label}</div>
         </td>
       </tr>
-      {rows.map(({ c, i }, groupIndex) => (
-        <tr className="border-t" key={i}>
+      {orderedRows.map(({ c, i }, groupIndex) => (
+        <Fragment key={i}>
+        {unitForm && subsectionOf(c) && orderedRows.findIndex(({ c: candidate }) => subsectionOf(candidate) === subsectionOf(c)) === groupIndex && <tr className="bg-yellow-100 text-slate-900"><td colSpan={assignment ? (unitForm ? 13 : 12) : (unitForm ? 17 : 16)} className="px-2 py-1.5 text-xs font-semibold"><div className="sticky left-0 w-fit px-6">{subsections.find((sub) => sub.key === subsectionOf(c))?.label}</div></td></tr>}
+        <tr className="border-t">
           <td className="sticky left-0 z-10 w-12 min-w-12 max-w-12 bg-card px-3 py-3 text-center">{i + 1}</td><td className="sticky left-12 z-10 w-12 min-w-12 max-w-12 bg-card px-3 py-3 text-center">{groupIndex + 1}</td>
-          <td className="sticky left-24 z-10 w-72 min-w-72 max-w-72 break-words bg-card px-3 py-3 font-medium shadow-[2px_0_0_0_var(--color-border)]">{onOpenTask ? <button type="button" className="text-left text-primary underline-offset-2 hover:underline" title="Xem chi tiết nhiệm vụ" aria-label={`Xem chi tiết nhiệm vụ ${c.goal}`} onClick={() => onOpenTask(i)}>{c.goal}</button> : c.goal}</td>
+          <td className="sticky left-24 z-10 w-72 min-w-72 max-w-72 break-words bg-card px-3 py-3 font-medium shadow-[2px_0_0_0_var(--color-border)]">{unitForm && c.unitSection === "F" ? "Điểm cộng" : onOpenTask ? <button type="button" className="text-left text-primary underline-offset-2 hover:underline" title="Xem chi tiết nhiệm vụ" aria-label={`Xem chi tiết nhiệm vụ ${c.goal}`} onClick={() => onOpenTask(i)}>{c.goal}</button> : c.goal}</td>
+          {unitForm && c.unitSection === "F" ? <td colSpan={4} className="px-3 text-center text-muted-foreground">—</td> : <>
           <td className="px-2">
             <input
               aria-label={`Chỉ số đo lường KPI mục tiêu ${i + 1}`}
@@ -904,7 +1005,8 @@ function GroupRows({
               className={fieldClass + " my-2 w-24"}
             />
           </td>
-          <td className="px-3 text-center">{Math.round(c.weight * 100)}%</td>
+          <td className="px-3 text-center">{Math.round(c.weight * 100)}%</td></>}
+          {unitForm && <td className="px-3 text-center">{c.assignedTarget || "—"}</td>}
           <td className="px-3 text-center">{c.target.t}</td>
           <td className="px-3 text-center">{c.target.b}</td>
           <td className="px-3 text-center">{c.target.s}</td>
@@ -913,11 +1015,12 @@ function GroupRows({
           {!assignment && (
             <>
               <td className="px-3">
-                {canResult ? (
+                {canResult || (unitForm && c.unitSection === "F" && canCqtt) ? (
                   <textarea
                     aria-label={`Kết quả thực hiện mục tiêu ${i + 1}`}
                     rows={1}
                     className="my-2 h-9 min-w-48 rounded-md border px-2 py-1.5"
+                    placeholder={unitForm && c.unitSection === "F" ? "Nhập giải trình điểm cộng" : undefined}
                     value={c.result}
                     onChange={(e) => update(i, { result: e.target.value })}
                   />
@@ -931,17 +1034,28 @@ function GroupRows({
                 )}
               </td>
               <td className="px-3 text-center">
-                {canSelf ? (
-                  <select
+                {canSelf && !(unitForm && c.unitSection === "F") ? (
+                  unitForm && c.unitSection === "F" ? <input
+                    aria-label={`Điểm cộng CBNV tự đánh giá ${i + 1}`}
+                    className={fieldClass + " my-2 w-28 min-w-28 text-center"}
+                    type="number"
+                    min={0}
+                    max={5}
+                    step={0.01}
+                    value={bonusDrafts[`${i}-self`] ?? String(c.self)}
+                    onChange={(e) => updateBonusInput(i, "self", e.target.value)}
+                    onBlur={() => setBonusDrafts((drafts) => ({ ...drafts, [`${i}-self`]: String(c.self) }))}
+                  /> : <select
                     aria-label={`Tự đánh giá mục tiêu ${i + 1}`}
                     className={fieldClass + " text-center"}
                     value={c.self}
                     onChange={(e) => update(i, { self: Number(e.target.value) })}
                   >
-                    <option value={0}>—</option>
-                    {[1, 2, 3, 4, 5].map((n) => (
+                    {unitForm && c.unitSection === "F" ? [0, 1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    )) : <><option value={0}>—</option>{[1, 2, 3, 4, 5].map((n) => (
                       <option key={n}>{n}</option>
-                    ))}
+                    ))}</>}
                   </select>
                 ) : (
                   c.self || "—"
@@ -949,7 +1063,7 @@ function GroupRows({
               </td>
               {showCouncil ? null : canCqtt ? (
                 <td className="px-3 text-center">
-                  <select aria-label={`QLTT đánh giá mục tiêu ${i + 1}`} className={fieldClass + " my-2 w-28 min-w-28 text-center"} value={c.cqtt ?? ""} onChange={event => update(i, { cqtt: event.target.value === "" ? undefined : Number(event.target.value) })}><option value="">Chọn điểm</option>{c.cqtt !== undefined && !Number.isInteger(c.cqtt) && <option value={c.cqtt}>{c.cqtt}</option>}{[1, 2, 3, 4, 5].map(score => <option key={score} value={score}>{score}</option>)}</select>
+                  {unitForm && c.unitSection === "F" ? <input aria-label={`Điểm cộng QLTT đánh giá mục tiêu ${i + 1}`} className={fieldClass + " my-2 w-28 min-w-28 text-center"} type="text" inputMode="decimal" value={bonusDrafts[`${i}-cqtt`] ?? (c.cqtt == null ? "" : String(c.cqtt))} onChange={event => updateBonusInput(i, "cqtt", event.target.value)} onBlur={() => { const raw = bonusDrafts[`${i}-cqtt`] ?? ""; if (/^\d*(\.\d{0,2})?$/.test(raw) && raw !== "") update(i, { cqtt: Number(raw) }); setBonusDrafts((drafts) => ({ ...drafts, [`${i}-cqtt`]: c.cqtt == null ? "" : String(c.cqtt) })); }} /> : <select aria-label={`QLTT đánh giá mục tiêu ${i + 1}`} className={fieldClass + " my-2 w-28 min-w-28 text-center"} value={c.cqtt ?? ""} onChange={event => update(i, { cqtt: event.target.value === "" ? undefined : Number(event.target.value) })}><option value="">Chọn điểm</option>{c.cqtt !== undefined && !Number.isInteger(c.cqtt) && <option value={c.cqtt}>{c.cqtt}</option>}{[1, 2, 3, 4, 5].map(score => <option key={score} value={score}>{score}</option>)}</select>}
                 </td>
               ) : (
                 <td
@@ -966,8 +1080,11 @@ function GroupRows({
               </td>}
             </>
           )}
+          {!assignment && <td className="px-2 text-center">{unitForm && c.unitSection === "F" && canCqtt && onDeleteBonus && <Button type="button" variant="ghost" size="icon" title="Xóa điểm cộng" aria-label={`Xóa điểm cộng ${i + 1}`} onClick={() => onDeleteBonus(i)}><Trash2 className="size-4 text-destructive" /></Button>}</td>}
         </tr>
+        </Fragment>
       ))}
+      {onAddBonus && <tr><td colSpan={assignment ? (unitForm ? 13 : 12) : (unitForm ? 17 : 16)} className="border-t bg-card py-2"><div className="sticky left-0 w-fit px-3"><Button type="button" variant="outline" size="sm" onClick={onAddBonus}><Plus />Thêm điểm cộng</Button></div></td></tr>}
     </>
   );
 }

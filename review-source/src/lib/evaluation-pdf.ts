@@ -1,5 +1,5 @@
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { cqttTaskScores, cqttTotal, groupScore, rating, templateResult, totalScore, type Evaluation } from "./evaluation";
+import { cqttTaskScores, cqttTotal, defaultUnitSection, defaultUnitSubsection, groupScore, rating, templateResult, totalScore, unitScoreTotal, UNIT_SECTION_LABELS, UNIT_SUBSECTION_LABELS, type Evaluation } from "./evaluation";
 
 export type EvaluationPdfMode = "personal" | "kpi" | "ki";
 const RED = "#c00000";
@@ -7,6 +7,7 @@ const number = (value: number | null | undefined) => value == null ? "—" : val
 const text = (value: unknown) => value == null || value === "" ? "—" : String(value);
 const date = (value?: string) => value ? value.split("-").reverse().join("/") : "—";
 const header = (value: string, span = 1, rowSpan = 1): TableCell => ({ text: value, bold: true, color: "#ffffff", fillColor: RED, alignment: "center", colSpan: span, rowSpan });
+const unitHeader = (value: string, span = 1, rowSpan = 1): TableCell => ({ text: value, bold: true, color: "#ffffff", fillColor: "#008080", alignment: "center", colSpan: span, rowSpan });
 const merged = (value: string, columns: number, fillColor = "#e7e6e6"): TableCell[] => [{ text: value, colSpan: columns, bold: true, fillColor }, ...Array.from({ length: columns - 1 }, () => ({}))];
 function table(body: TableCell[][], weights: number[], headerRows = 1, fontSize = 8): Content {
   const usable = 793.89 - weights.length * 5 - 1;
@@ -22,6 +23,32 @@ function letterhead(unit: string): Content {
     { width: "50%", alignment: "center", bold: true, stack: ["TẬP ĐOÀN CÔNG NGHIỆP - VIỄN THÔNG QUÂN ĐỘI", unit.toLocaleUpperCase("vi")] },
     { width: "50%", alignment: "center", stack: [{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold: true }, { text: "Độc lập - Tự do - Hạnh phúc", bold: true }] },
   ], margin: [0, 0, 0, 8] };
+}
+function unitLetterhead(): Content {
+  return { columns: [
+    { width: "50%", alignment: "center", bold: true, stack: ["TẬP ĐOÀN CÔNG NGHIỆP - VIỄN THÔNG QUÂN ĐỘI", "TỔNG CÔNG TY CP ĐẦU TƯ QUỐC TẾ VIETTEL"] },
+    { width: "50%", alignment: "center", stack: [{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold: true }, { text: "Độc lập - Tự do - Hạnh phúc", bold: true }] },
+  ], margin: [0, 0, 0, 8] };
+}
+function signingDate(): { day: string; month: string; year: string } {
+  const now = new Date();
+  return {
+    day: String(now.getDate()).padStart(2, "0"),
+    month: String(now.getMonth() + 1).padStart(2, "0"),
+    year: String(now.getFullYear()),
+  };
+}
+function signingBox(label: string, signed: { day: string; month: string; year: string }): TableCell {
+  return {
+    stack: [
+      { text: `Ngày ${signed.day} tháng ${signed.month} năm ${signed.year}`, alignment: "center" },
+      { text: "", margin: [0, 92, 0, 0] },
+      { text: label, alignment: "center" },
+    ],
+    rowSpan: 6,
+    alignment: "center",
+    margin: [4, 4, 4, 4],
+  };
 }
 function title(value: string, evaluations: Evaluation[]): Content[] {
   return [{ text: value, bold: true, fontSize: 13, alignment: "center", margin: [0, 4, 0, 6] },
@@ -56,6 +83,75 @@ function personal(e: Evaluation): Content[] {
     table([[header("Nội dung đánh giá"), header("Đánh giá của QLTT")], ["- Tuân thủ địa điểm làm việc:", text(e.locationCompliance)], ["- Tuân thủ nội quy lao động:", text(e.laborCompliance)], ["- Tuân thủ văn hóa Viettel:", text(e.cultureCompliance)]], [1, 1]),
     { unbreakable: true, columns: [{ text: "NGƯỜI NHẬN NHIỆM VỤ\n\n" + e.owner, bold: true, alignment: "center" }, { text: "THỦ TRƯỞNG GIAO NHIỆM VỤ\n\n", bold: true, alignment: "center" }], margin: [0, 10, 0, 0] },
   ];
+}
+
+/** Phiếu đánh giá CQĐV theo sheet Chốt_Đánh giá TGD_Q2.26: giữ nguyên từng dòng A–F của phiếu. */
+function unitPersonal(e: Evaluation): Content[] {
+  const signed = signingDate();
+  const ordered = (["A", "B", "C", "D", "E", "F"] as const).flatMap((section) => e.criteria.filter((c) => (c.unitSection ?? defaultUnitSection(c)) === section));
+  const qlttComplete = ordered.length > 0 && ordered.every((c) => Number.isFinite(c.cqtt));
+  const qlttTotal = qlttComplete ? unitScoreTotal(ordered, "cqtt") : null;
+  const body: TableCell[][] = [
+    [unitHeader("STT", 1, 2), unitHeader("TT", 1, 2), unitHeader("Mục tiêu nhiệm vụ/công việc\n(Kết quả mong đợi đối với nhiệm vụ/công việc)", 1, 2), unitHeader("Chỉ số đo lường KPI", 1, 2), unitHeader("Phương pháp đo\n(công thức hoặc mô tả cách tính)", 1, 2), unitHeader("Đơn vị đo\n($, số lượng, %, điểm, …)", 1, 2), unitHeader("Tỷ trọng\n(%)", 1, 2), unitHeader(`Chỉ tiêu giao ${e.period}`, 1, 2), unitHeader("Các mức chỉ tiêu", 3), {}, {}, unitHeader("Ngày bắt đầu", 1, 2), unitHeader("Ngày hoàn thành", 1, 2), unitHeader("Đánh giá kết quả thực hiện", 3), {}, {}],
+    [{}, {}, {}, {}, {}, {}, {}, {}, unitHeader("Tối thiểu\n(T-Threshold)"), unitHeader("Mong đợi\n(B-Base)"), unitHeader("Thách thức\n(S-Stretch)"), {}, {}, unitHeader(`Thực hiện ${e.period}`), unitHeader("CBNV tự đánh giá\n(Điểm 1-5)"), unitHeader("QLTT đánh giá\n(Điểm 1-5)")],
+  ];
+  let ordinal = 0;
+  for (const section of ["A", "B", "C", "D", "E", "F"] as const) {
+    const rows = e.criteria.filter((c) => (c.unitSection ?? defaultUnitSection(c)) === section);
+    body.push(merged(UNIT_SECTION_LABELS[section], 16, section === "F" ? "#fff2f2" : "#e7e6e6"));
+    const subsections = UNIT_SUBSECTION_LABELS[section] ?? [];
+    const renderRows = (items: typeof rows, subsection?: string) => items.forEach((c, index) => {
+      const isBonus = section === "F";
+      body.push([
+        ++ordinal,
+        index + 1,
+        c.goal,
+        isBonus ? "—" : text(c.kpi),
+        isBonus ? "—" : text(c.method),
+        isBonus ? "—" : text(c.unit),
+        isBonus ? "—" : `${Math.round(c.weight * 100)}%`,
+        isBonus ? "—" : text(c.assignedTarget),
+        isBonus ? "—" : text(c.target.t),
+        isBonus ? "—" : text(c.target.b),
+        isBonus ? "—" : text(c.target.s),
+        date(c.startDate),
+        date(c.endDate),
+        text(c.result),
+        number(c.self),
+        number(c.cqtt),
+      ].map((value, column) => ({ text: String(value), alignment: [2, 3, 4, 13].includes(column) ? "left" : "center" })));
+    });
+    if (subsections.length) {
+      subsections.forEach((subsection) => {
+        body.push(merged(subsection.label, 16, "#fff200"));
+        renderRows(rows.filter((c) => (c.unitSubsection ?? defaultUnitSubsection({ ...c, unitSection: section })) === subsection.key), subsection.key);
+      });
+    } else {
+      renderRows(rows);
+    }
+  }
+  body.push([...merged("Tổng điểm (KPI + điểm cộng)", 14), { text: number(unitScoreTotal(e.criteria, "self")), bold: true, alignment: "center" }, { text: number(qlttTotal), bold: true, alignment: "center" }]);
+  return [
+    { columns: [
+      { width: "50%", alignment: "center", bold: true, stack: ["TẬP ĐOÀN CÔNG NGHIỆP - VIỄN THÔNG QUÂN ĐỘI", "TỔNG CÔNG TY CP ĐẦU TƯ QUỐC TẾ VIETTEL"] },
+      { width: "50%", alignment: "center", stack: [{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold: true }, { text: "Độc lập - Tự do - Hạnh phúc", bold: true }, { text: `Hà Nội, ngày ${signed.day} tháng ${signed.month} năm ${signed.year}`, italics: true, margin: [0, 8, 0, 0] }] },
+    ], margin: [0, 0, 0, 8] },
+    { text: `PHIẾU ĐÁNH GIÁ NHIỆM VỤ CỦA ${e.unit.toLocaleUpperCase("vi")} - ${e.period.toUpperCase().replace("/", " NĂM ")}`, bold: true, fontSize: 13, alignment: "center", margin: [0, 4, 0, 6] },
+    table([
+      [{ text: "1. Thông tin chung:", bold: true, margin: [4, 4, 4, 4] }, signingBox("CBNV nhận nhiệm vụ", signed), signingBox("Quản lý trực tiếp", signed)],
+      [{ text: `- Họ và tên: ${e.owner} ; Mã nhân viên: ${text(e.employeeId)}`, margin: [4, 4, 4, 4] }, {}, {}],
+      [{ text: `- Phòng, ban/trung tâm: ${text(e.location)}`, margin: [4, 4, 4, 4] }, {}, {}],
+      [{ text: `- Đơn vị: ${e.unit}`, margin: [4, 4, 4, 4] }, {}, {}],
+      [{ text: `- Chức danh công việc: ${text(e.jobTitle)}`, margin: [4, 4, 4, 4] }, {}, {}],
+      [{ text: `- Địa điểm làm việc: ${text(e.location)}`, margin: [4, 4, 4, 4] }, {}, {}],
+    ], [40, 30, 30], 0, 8),
+    section("2. NỘI DUNG GIAO NHIỆM VỤ, CÔNG VIỆC VÀ ĐÁNH GIÁ KẾT QUẢ THỰC HIỆN"),
+    table(body, [3, 3, 20, 12, 12, 7, 5, 9, 7, 7, 7, 7, 7, 13, 7, 7], 0, 6.3),
+  ];
+}
+
+export function buildUnitEvaluationPdf(evaluation: Evaluation): TDocumentDefinitions {
+  return { pageSize: "A4", pageOrientation: "landscape", pageMargins: [24, 24, 24, 28], defaultStyle: { font: "Tinos", fontSize: 9 }, info: { title: "Phiếu đánh giá nhiệm vụ CQĐV" }, content: unitPersonal(evaluation), footer: (page, pages) => ({ text: `${page} / ${pages}`, alignment: "right", margin: [0, 5, 24, 0], fontSize: 8 }) };
 }
 function distribution(evaluations: Evaluation[], mode: "ki" | "kpi"): Content {
   const kis = ["A+", "A", "B", "C", "D", "K"];
@@ -100,6 +196,7 @@ export function buildEvaluationPdf(evaluations: Evaluation[], mode: EvaluationPd
 }
 
 function assignment(e: Evaluation): Content[] {
+  if (e.block === "Khối Đơn vị") return assignmentUnit(e);
   const body: TableCell[][] = [
     ["STT", "TT", "Mục tiêu nhiệm vụ/công việc\n(Kết quả mong đợi đối với nhiệm vụ/công việc)", "Chỉ số đo lường KPI", "Phương pháp đo", "Đơn vị đo", "Tỷ trọng (%)", "Tối thiểu\n(T - Threshold)", "Mong đợi\n(B - Base)", "Thách thức\n(S - Stretch)", "Ngày bắt đầu", "Ngày hoàn thành", "Mức độ mới/khó\nVị trí trên ma trận", "Lý do", "Phạm vi tác động/tính chất trọng yếu\nVị trí trên ma trận", "Lý do", "Nhóm mục tiêu trọng điểm đề xuất"].map(v => header(v)),
   ];
@@ -113,11 +210,67 @@ function assignment(e: Evaluation): Content[] {
   const parts = personal(e);
   return [parts[0]!, ...title("PHIẾU GIAO NHIỆM VỤ/CÔNG VIỆC", [e]), parts[3]!, parts[4]!, section("2. NỘI DUNG CỤ THỂ"), table(body,[3,3,18,11,9,5,5,6,6,6,7,7,8,7,9,7,8],1,6.5), parts[parts.length-1]!];
 }
+function assignmentUnit(e: Evaluation): Content[] {
+  const signed = signingDate();
+  const body: TableCell[][] = [
+    [unitHeader("STT", 1, 2), unitHeader("Mục tiêu nhiệm vụ/công việc\n(Kết quả mong đợi đối với nhiệm vụ/công việc)", 1, 2), unitHeader("Chỉ số đo lường KPI", 1, 2), unitHeader("Phương pháp đo\n(công thức hoặc mô tả cách tính)", 1, 2), unitHeader("Đơn vị đo\n(số, số lượng, %, điểm, ...)", 1, 2), unitHeader("Tỷ trọng\n(%)", 1, 2), unitHeader(`Chỉ tiêu giao ${e.period}`, 1, 2), unitHeader("Các mức chỉ tiêu", 3), {}, {}, unitHeader("Ngày bắt đầu", 1, 2), unitHeader("Ngày hoàn thành", 1, 2)],
+    [{}, {}, {}, {}, {}, {}, {}, unitHeader("Tối thiểu\n(T-Threshold)"), unitHeader("Mong đợi\n(B-Base)"), unitHeader("Thách thức\n(S-Stretch)"), {}, {}],
+  ];
+  let ordinal = 0;
+  const sections = ["A", "B", "C", "D", "E", "F"] as const;
+  for (const sectionKey of sections) {
+    const rows = e.criteria.filter((c) => (c.unitSection ?? defaultUnitSection(c)) === sectionKey);
+    body.push(merged(UNIT_SECTION_LABELS[sectionKey], 12, sectionKey === "F" ? "#fff2f2" : "#e7e6e6"));
+    const subsections = UNIT_SUBSECTION_LABELS[sectionKey] ?? [];
+    if (subsections.length) {
+      for (const subsection of subsections) {
+        body.push(merged(subsection.label, 12, "#fff200"));
+        const subsectionRows = rows.filter((c) => (c.unitSubsection ?? defaultUnitSubsection({ ...c, unitSection: sectionKey })) === subsection.key);
+        if (!subsectionRows.length) body.push(Array.from({ length: 12 }, () => ({ text: "" })));
+        subsectionRows.forEach((c, index) => body.push([++ordinal, c.goal, text(c.kpi), text(c.method), text(c.unit), `${Math.round(c.weight * 100)}%`, text(c.assignedTarget), text(c.target.t), text(c.target.b), text(c.target.s), date(c.startDate), date(c.endDate)].map((value, column) => ({ text: String(value), alignment: [1, 2, 3].includes(column) ? "left" : "center" }))));
+      }
+    } else if (rows.length) {
+      rows.forEach((c, index) => body.push([++ordinal, c.goal, text(c.kpi), text(c.method), text(c.unit), `${Math.round(c.weight * 100)}%`, text(c.assignedTarget), text(c.target.t), text(c.target.b), text(c.target.s), date(c.startDate), date(c.endDate)].map((value, column) => ({ text: String(value), alignment: [1, 2, 3].includes(column) ? "left" : "center" }))));
+    }
+  }
+  body.push(merged(`Tổng tỷ trọng: ${Math.round(e.criteria.reduce((sum, c) => sum + c.weight, 0) * 100)}%`, 12));
+  const info = table([
+    [{ text: "1. Thông tin chung:", bold: true, margin: [4, 4, 4, 4] }, signingBox("CBNV nhận nhiệm vụ", signed), signingBox("Quản lý trực tiếp", signed)],
+    [{ text: `- Họ và tên: ${e.owner} ; Mã nhân viên: ${text(e.employeeId)}`, margin: [4, 4, 4, 4] }, {}, {}],
+    [{ text: `- Phòng, ban/trung tâm: ${text(e.location)}`, margin: [4, 4, 4, 4] }, {}, {}],
+    [{ text: `- Đơn vị: ${e.unit}`, margin: [4, 4, 4, 4] }, {}, {}],
+    [{ text: `- Chức danh công việc: ${text(e.jobTitle)}`, margin: [4, 4, 4, 4] }, {}, {}],
+    [{ text: `- Địa điểm làm việc: ${text(e.location)}`, margin: [4, 4, 4, 4] }, {}, {}],
+  ], [40, 30, 30], 0, 8);
+  return [
+    { columns: [
+      { width: "50%", alignment: "center", bold: true, stack: ["TẬP ĐOÀN CÔNG NGHIỆP - VIỄN THÔNG QUÂN ĐỘI", "TỔNG CÔNG TY CP ĐẦU TƯ QUỐC TẾ VIETTEL"] },
+      { width: "50%", alignment: "center", stack: [{ text: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", bold: true }, { text: "Độc lập - Tự do - Hạnh phúc", bold: true }, { text: `Hà Nội, ngày ${signed.day} tháng ${signed.month} năm ${signed.year}`, italics: true, margin: [0, 8, 0, 0] }] },
+    ], margin: [0, 0, 0, 8] },
+    { text: `PHIẾU GIAO NHIỆM VỤ CỦA ${e.unit.toLocaleUpperCase("vi")} - ${e.period.toUpperCase().replace("/", " NĂM ")}`, bold: true, fontSize: 13, alignment: "center", margin: [0, 4, 0, 6] },
+    info,
+    section("2. Nội dung giao nhiệm vụ, công việc và đánh giá kết quả thực hiện"),
+    table(body, [3, 20, 13, 14, 6, 5, 9, 7, 7, 7, 7, 7], 0, 6.5),
+  ];
+}
 export function buildSigningDossierPdf(evaluations: Evaluation[]): TDocumentDefinitions {
   if (!evaluations.length) throw new Error("Không có hồ sơ để trình ký.");
   const documents: Content[][] = evaluations.flatMap(e => [assignment(e), personal(e)]);
   documents.push(summary(evaluations, "ki"));
   return { ...buildEvaluationPdf(evaluations,"ki"), info: { title: "Hồ sơ trình ký GĐ — Phiếu GNV, Phiếu đánh giá, Tổng hợp KI" }, content: documents.flatMap((parts,i) => [...(i ? [{ text:"", pageBreak:"before" as const }] : []), ...parts]) };
+}
+
+/** Phiếu giao nhiệm vụ kỳ tới theo bố cục biểu mẫu Giao TGD. */
+export function buildAssignmentPdf(evaluation: Evaluation): TDocumentDefinitions {
+  return {
+    pageSize: "A4",
+    pageOrientation: "landscape",
+    pageMargins: [24, 24, 24, 28],
+    defaultStyle: { font: "Tinos", fontSize: 9 },
+    info: { title: "Phiếu giao nhiệm vụ/công việc" },
+    content: assignment(evaluation),
+    footer: (page, pages) => ({ text: `${page} / ${pages}`, alignment: "right", margin: [0, 5, 24, 0], fontSize: 8 }),
+  };
 }
 /** Phụ lục trình TGĐ: I = Khối Cơ quan, III = Khối Đơn vị (theo mẫu Phu_luc_I / Phu_luc_III_..._MAU.pdf). */
 export type AppendixKind = "co-quan" | "don-vi";

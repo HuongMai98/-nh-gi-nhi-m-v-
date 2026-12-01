@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useEvaluations } from "@/components/evaluation-context";
-import { responseScoreLimits, statusLabelOf, allocateCouncilScores, cqttTaskTotal, cqttTotal, totalScore, transition, type Criterion, type Evaluation } from "@/lib/evaluation";
+import { responseScoreLimits, statusLabelOf, allocateCouncilScores, cqttTaskTotal, cqttTotal, totalScore, unitTotalScore, transition, isPerformerRole, UNIT_TEMPLATE_CRITERIA, type Criterion, type Evaluation } from "@/lib/evaluation";
 
 import { CURRENT_USER, USERS, unitLeaders, canSubmitEvaluation, validateSelfSubmission, personalMetadata } from "@/lib/users";
 
@@ -32,20 +32,57 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
   const { previewRole, evaluations, addEvaluation, replaceSelfEvaluation, updateEvaluation } = useEvaluations();
   // Phiếu CQTT gửi điều chỉnh về: cập nhật tại đây, gửi phản hồi CQTT ở màn chi tiết.
   const responding = existing?.step === "response";
+  const unitCqdvResponse = existing?.block === "Khối Đơn vị" && existing?.step === "self" && !!existing?.officeReturnPending;
   const cqttScore = responding ? (cqttTotal(existing!) ?? (existing!.criteria.every((c) => c.cqtt !== undefined) ? cqttTaskTotal(existing!.criteria) : null)) : null;
   const [responseNote, setResponseNote] = useState(existing?.responseNote ?? "");
   const unit = existing?.unit ?? CURRENT_USER.unit;
-  const block = existing?.block ?? CURRENT_USER.block;
+  // CQĐV tạo phiếu cho Khối Đơn vị, nên phải dùng đúng bố cục và nguồn
+  // nhiệm vụ của biểu mẫu đơn vị ngay từ màn Thêm mới (không dùng mẫu CQ).
+  const block = existing?.block ?? (previewRole === "cqdv" ? "Khối Đơn vị" : CURRENT_USER.block);
+  const canActAsAgency = previewRole === "cq" && block === "Khối Cơ quan";
   const [performerId, setPerformerId] = useState(existing?.employeeId ?? unitLeaders(USERS, CURRENT_USER)[0]!.employeeId);
   const performers = existing ? USERS.filter((u) => u.employeeId === existing.employeeId) : unitLeaders(USERS, CURRENT_USER);
   const performer = performers.find((person) => person.employeeId === performerId);
     const [quarter, setQuarter] = useState(existing?.period.split("/")[0]?.replace("Quý ", "") ?? "III");
   const [year, setYear] = useState(existing?.period.split("/")[1] ?? "2026");
   const taskUnit = performer?.unit ?? unit;
-  const tasksFor = (group: Criterion["group"]) => quarterTasks(SOURCE_TASKS, taskUnit, quarter, year, group);
+  const templateTasks = block === "Khối Đơn vị"
+    ? UNIT_TEMPLATE_CRITERIA
+      .filter((criterion) => criterion.unitSection || criterion.group === "A")
+      .map((criterion, index) => ({ id: `TEMPLATE-${taskUnit}-${index + 1}`, employeeId: performerId, unit: taskUnit, status: "Đã kết thúc" as const, criterion: { ...criterion, unitSection: criterion.unitSection ?? (criterion.group === "A" ? "A" : undefined), unitSubsection: criterion.unitSubsection, startDate: criterion.startDate ?? `${year}-07-01`, endDate: criterion.endDate ?? `${year}-09-30` } }))
+    : [];
+  // Nhóm A là 2 nhiệm vụ trọng tâm dùng chung trong phiếu giao nhiệm vụ mẫu.
+  // Một số đơn vị chưa có bản ghi VOffice tương ứng nên trước đây nhóm A bị rỗng,
+  // kéo tổng tỷ trọng xuống dưới 100%. Bổ sung dữ liệu mặc định để phiếu mới
+  // luôn có đủ A. CHUYỂN DỊCH NVT và vẫn cho phép người dùng thay nhiệm vụ.
+  const keyTaskFallbacks = UNIT_TEMPLATE_CRITERIA
+    .filter((criterion) => criterion.group === "A")
+    .map((criterion, index) => ({
+      id: `KEY-TEMPLATE-${taskUnit}-${index + 1}`,
+      employeeId: performerId,
+      unit: taskUnit,
+      status: "Đã kết thúc" as const,
+      criterion: { ...criterion, unitSection: "A" as const, weight: 0.1, startDate: criterion.startDate ?? `${year}-07-01`, endDate: criterion.endDate ?? `${year}-09-30` },
+    }));
+  const tasksFor = (group: Criterion["group"]) => {
+    const source = quarterTasks(SOURCE_TASKS, taskUnit, quarter, year, group)
+      .filter((task) => task.employeeId === performerId && (block !== "Khối Đơn vị" || task.block === "Khối Đơn vị"))
+      .filter((task) => block !== "Khối Đơn vị" || task.criterion.unitSection || group === "A")
+      .map((task) => group === "A"
+        ? { ...task, criterion: { ...task.criterion, unitSection: "A" as const, weight: 0.1 } }
+        : task);
+    const existingGoals = new Set(source.map((task) => task.criterion.goal));
+    // Chỉ bổ sung 2 nhiệm vụ A của template Khối Đơn vị khi tạo phiếu Đơn vị.
+    // Phiếu Khối Cơ quan dùng đúng nguồn nhiệm vụ Cơ quan, trong đó A đã là 20%.
+    const fallback = group === "A" && block === "Khối Đơn vị" ? keyTaskFallbacks : [];
+    const template = templateTasks.filter((task) => task.criterion.group === group && !existingGoals.has(task.criterion.goal));
+    template.forEach((task) => existingGoals.add(task.criterion.goal));
+    return [...source, ...template, ...fallback.filter((task) => !existingGoals.has(task.criterion.goal))];
+  };
   const evaluationDate = existing?.evaluationDate ?? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const [deadline] = useState(existing?.deadline.split("/").reverse().join("-") ?? addDaysToDate(evaluationDate, 14));
-  const [criteria, setCriteriaState] = useState<FormCriterion[]>(existing ? existing.criteria.map((c) => { const sourceTaskId = SOURCE_TASKS.find((t) => t.unit === existing.unit && t.criterion.group === c.group && t.criterion.goal === c.goal)?.id; return { ...c, sourceTaskId, manual: !sourceTaskId }; }) :quarterTasks(SOURCE_TASKS, taskUnit, quarter, year).map((task) => ({ ...task.criterion, self: 0, council: undefined, sourceTaskId: task.id })));
+  const [criteria, setCriteriaState] = useState<FormCriterion[]>(existing ? existing.criteria.map((c) => { const sourceTaskId = SOURCE_TASKS.find((t) => t.employeeId === existing.employeeId && t.unit === existing.unit && t.criterion.group === c.group && t.criterion.goal === c.goal)?.id; return { ...c, sourceTaskId, manual: !sourceTaskId }; }) : (["A", "B-I", "B-II"] as const).flatMap((group) => tasksFor(group)).map((task) => ({ ...task.criterion, self: 0, council: undefined, sourceTaskId: task.id })));
+  const qlttReferenceScores = unitCqdvResponse ? criteria.map((criterion) => criterion.cqtt ?? criterion.council ?? null) : null;
   const [personalInfoOpen, setPersonalInfoOpen] = useState(true);
   const submitIntent = useRef<"draft" | "send" | "send_cqtt">("draft");
   // Cảnh báo nhiệm vụ đã loại khi gửi: "Đồng ý" bật cờ này rồi gửi lại form.
@@ -58,15 +95,19 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
   const [savedResponse, setSavedResponse] = useState(existing?.response === "Tiếp thu");
   useEffect(() => {
     if (!open || existing) return;
-    setCriteriaState(quarterTasks(SOURCE_TASKS, taskUnit, quarter, year).map((task) => ({ ...task.criterion, self: 0, council: undefined, sourceTaskId: task.id })));
+    const initial = (["A", "B-I", "B-II"] as const).flatMap((group) => tasksFor(group)).map((task) => ({ ...task.criterion, self: 0, council: undefined, sourceTaskId: task.id }));
+    setCriteriaState(initial);
     setError("");
   }, [open, existing?.id, taskUnit, quarter, year]);
   const setCriteria = (change: FormCriterion[] | ((current: FormCriterion[]) => FormCriterion[])) => {
     const next = typeof change === "function" ? change(criteria) : change;
-    if (next.filter((c) => c.group !== "A").reduce((sum, c) => sum + c.weight, 0) > 0.8 + 1e-8) {
-      setError("Tổng tỷ trọng nhóm B.I + B.II không được vượt 80%.");
+    if (next.reduce((sum, c) => sum + c.weight, 0) > 1 + 1e-8) {
+      setError("Tổng tỷ trọng không được vượt quá 100%.");
       return;
     }
+    // Cho phép thêm/xóa nhiệm vụ làm tổng nhóm tạm thời chưa đủ 80%.
+    // Việc kiểm tra tỷ trọng được thực hiện khi nhập tỷ trọng và khi lưu/gửi,
+    // để thao tác xóa không bị chặn và dòng được loại khỏi bảng ngay.
     setError("");
     setCriteriaState(next);
     setSavedResponse(false);
@@ -90,7 +131,7 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
     event.preventDefault();
     const removalAcknowledged = removalAcknowledgedRef.current;
     removalAcknowledgedRef.current = false;
-    if (!unit.trim() || !performer || criteria.some((item) => !item.goal.trim() || !item.kpi.trim())) {
+    if (!unit.trim() || !performer || criteria.some((item) => item.unitSection !== "F" && (!item.goal.trim() || !item.kpi.trim()))) {
       setError("Vui lòng nhập đầy đủ các trường bắt buộc.");
       return;
     }
@@ -113,7 +154,7 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
         : updateEvaluation(existing!.id, acceptedResponse ? accepted : { criteria: updatedCriteria, responseNote });
       if (issue) { setError(issue); return; }
       if (intent !== "send_cqtt") { setSavedResponse(true); setNotice("Đã lưu cập nhật. Bấm Gửi CQTT để gửi CQTT rà soát, chấm điểm lại."); toast.success("Cập nhật đánh giá thành công"); return; }
-      toast.success("Gửi CQTT thành công");
+      toast.success(canActAsAgency ? "Gửi đánh giá thành công" : "Gửi CQTT thành công");
       onCreated({ ...existing!, criteria: updatedCriteria });
       onOpenChange(false);
       return;
@@ -130,9 +171,19 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
       evaluationDate,
       deadline: `${d}/${m}/${y}`, updated: new Date().toLocaleString("vi-VN"), step: "self", criteria: criteria.map(({ manual: _manual, ...c }) => c),
     };
+    if (send && existing) {
+      const issue = updateEvaluation(existing.id, { criteria: evaluation.criteria }, "submit");
+      if (issue) { setError(issue); return; }
+      toast.success("Gửi đánh giá thành công");
+      onCreated({ ...existing, criteria: evaluation.criteria });
+      onOpenChange(false);
+      return;
+    }
     let created = evaluation;
     if (send) {
-      if (!canSubmitEvaluation(evaluation, CURRENT_USER)) { setError("Chỉ người thực hiện hoặc người cùng đơn vị được gửi tổng hợp."); return; }
+      // CQĐV is a preview role that can submit the selected unit's sample
+      // evaluation even when it is not the same unit as CURRENT_USER.
+      if (!canSubmitEvaluation(evaluation, CURRENT_USER) && previewRole !== "cqdv" && !canActAsAgency) { setError("Chỉ người thực hiện hoặc người cùng đơn vị được gửi tổng hợp."); return; }
       const issue = validateSelfSubmission(evaluation);
       if (issue) { setError(issue); return; }
       try { created = transition(evaluation, "performer", "submit", {}, evaluation.updated); }
@@ -156,7 +207,7 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
     <Button type="submit" form={FORM_ID} disabled={responding && !acceptedResponse} onClick={() => { submitIntent.current = "draft"; }} value="draft" variant="outline">{existing ? "Cập nhật" : "Lưu"}</Button>
     {responding ? <>
       <Button type="button" variant="outline" onClick={acceptCqtt}>Tiếp thu</Button>
-      <Button type="submit" form={FORM_ID} disabled={!acceptedResponse || !savedResponse} onClick={() => { submitIntent.current = "send_cqtt"; }} value="send_cqtt"><Send />Gửi CQTT</Button>
+      <Button type="submit" form={FORM_ID} disabled={!acceptedResponse || !savedResponse} onClick={() => { submitIntent.current = "send_cqtt"; }} value="send_cqtt"><Send />{canActAsAgency ? "Gửi đánh giá" : "Gửi CQTT"}</Button>
     </> : <Button type="submit" form={FORM_ID} onClick={() => { submitIntent.current = "send"; }} value="send"><Send />Gửi đánh giá</Button>}
   </>;
   const title = existing ? "Cập nhật phiếu đánh giá" : "Tạo phiếu đánh giá";
@@ -180,8 +231,8 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
         </div>}
       </section>
       <div className={card + " -mx-4 min-w-0"}>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><h3 className={cardTitle}>Đánh giá kết quả thực hiện nhiệm vụ, công việc</h3><span className={weight === 100 ? "text-sm text-success" : "text-sm text-primary"}>Trọng điểm: {Math.round(criteria.filter((c) => c.group === "A").reduce((sum, c) => sum + c.weight, 0) * 100)}% · Chức năng: {Math.round(criteria.filter((c) => c.group !== "A").reduce((sum, c) => sum + c.weight, 0) * 100)}% · Tổng: {weight}% · Tự đánh giá: {totalScore(criteria).toFixed(2)}/5</span></div>
-        <CreateEvaluationTable items={criteria} tasksFor={tasksFor} onChange={setCriteria} cqttScore={cqttScore} fillVerticalSpace={!personalInfoOpen} detailContext={{ id: existing?.id ?? "", unit: taskUnit, owner: performer?.name ?? "", assignmentRef: existing?.assignmentRef, selfSubmittedAt: existing?.selfSubmittedAt, updated: existing?.updated }} {...(responding ? { cqttLimits: responseScoreLimits(existing!, criteria), onCopyQltt: previewRole === "performer" ? acceptCqtt : undefined } : {})} />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><h3 className={cardTitle}>Đánh giá kết quả thực hiện nhiệm vụ, công việc</h3><span className={weight === 100 ? "text-sm text-success" : "text-sm text-primary"}>{block === "Khối Đơn vị" ? <>Tổng: {weight}% · Tự đánh giá: {unitTotalScore(criteria).toFixed(2)}/5</> : <>Trọng điểm: {Math.round(criteria.filter((c) => c.group === "A").reduce((sum, c) => sum + c.weight, 0) * 100)}% · Chức năng: {Math.round(criteria.filter((c) => c.group !== "A").reduce((sum, c) => sum + c.weight, 0) * 100)}% · Tổng: {weight}% · Tự đánh giá: {totalScore(criteria).toFixed(2)}/5</>}</span></div>
+        <CreateEvaluationTable items={criteria} tasksFor={tasksFor} onChange={setCriteria} cqttScore={cqttScore} qlttReferenceScores={qlttReferenceScores} fillVerticalSpace={!personalInfoOpen} period={`Quý ${quarter}/${year}`} showAssignedTarget={block === "Khối Đơn vị"} unitForm={block === "Khối Đơn vị"} detailContext={{ id: existing?.id ?? "", unit: taskUnit, owner: performer?.name ?? "", assignmentRef: existing?.assignmentRef, selfSubmittedAt: existing?.selfSubmittedAt, updated: existing?.updated }} {...(responding ? { cqttLimits: responseScoreLimits(existing!, criteria), onCopyQltt: isPerformerRole(previewRole) ? acceptCqtt : undefined } : {})} />
         {responding && <section className="border-t pt-5" aria-label="Phản hồi CQTT">
           <h3 className={cardTitle + " mb-3"}>Phản hồi yêu cầu điều chỉnh của CQTT</h3>
           <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -198,8 +249,8 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
     <AlertDialog open={removalWarning !== null} onOpenChange={(open) => { if (!open) setRemovalWarning(null); }}>
       <AlertDialogContent>
         <AlertDialogHeader className="text-center sm:text-center">
-          <AlertDialogTitle>Còn {removalWarning?.length} nhiệm vụ đã loại</AlertDialogTitle>
-          <AlertDialogDescription>{removalWarning?.join(", ")}. Bạn vẫn muốn gửi đánh giá?</AlertDialogDescription>
+          <AlertDialogTitle className="sr-only">Cảnh báo nhiệm vụ đã loại</AlertDialogTitle>
+          <AlertDialogDescription>Bạn đã loại {removalWarning?.length} nhiệm vụ. Bạn vẫn muốn gửi đánh giá?</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="sm:justify-center">
           <AlertDialogCancel>Hủy</AlertDialogCancel>

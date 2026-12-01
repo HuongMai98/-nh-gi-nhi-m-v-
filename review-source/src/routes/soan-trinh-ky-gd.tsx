@@ -15,6 +15,11 @@ export const SIGNING_APPROVERS = [
   { signer: "Phó Tổng Giám đốc", title: "Ban Tổng Giám đốc - Phó Tổng Giám đốc" },
   { signer: "Tổng Giám đốc", title: "Ban Tổng Giám đốc - Tổng Giám đốc" },
 ];
+export const UNIT_SIGNING_APPROVERS = [
+  { signer: "Lãnh đạo đơn vị", title: "Lãnh đạo đơn vị", visible: true },
+  { signer: "Lãnh đạo Ban Chiến lược", title: "Ban Chiến lược", visible: false },
+  { signer: "Phó TGĐ chuyên trách", title: "Ban Tổng Giám đốc - Phó TGĐ chuyên trách", visible: true },
+];
 
 export const Route = createFileRoute("/soan-trinh-ky-gd")({
   component: DirectorSigningPage,
@@ -36,6 +41,7 @@ function AttachmentLabel({ name }: { name: string }) {
 export function DirectorSigningPage() {
   const navigate = useNavigate();
   const { directorSigningDraft: draft, setDirectorSigningDraft, previewRole, submitDirectorSigning } = useEvaluations();
+  const unitSigning = draft?.signerRole === "cqdv";
   const [subject, setSubject] = useState(() => draft ? `Tổng hợp kết quả đánh giá và xếp hạng KI · ${draft.period}` : "");
   const [note, setNote] = useState(subject);
   const [basis, setBasis] = useState<string[]>([]);
@@ -65,7 +71,7 @@ export function DirectorSigningPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || busy || previewRole !== "council" || !subject.trim() || !note.trim()) return;
+    if (!draft || busy || (previewRole !== "council" && !unitSigning) || !subject.trim() || !note.trim()) return;
     const fields = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
@@ -75,7 +81,7 @@ export function DirectorSigningPage() {
         note: [subject.trim(), note.trim(),
           ...["Độ khẩn", "Độ mật", "Ngành", "Hình thức văn bản", "Ký hiệu văn bản", "Nơi nhận", "Đơn vị ban hành"].map((label) => label + ": " + fields.get(label)),
           ...["Văn bản Đảng", "Phát hành bên ngoài", "Trình ký song song", "Ban hành tự động"].filter((label) => fields.has(label)),
-          "Người ký: " + SIGNING_APPROVERS.map((a) => a.signer).join(", "),
+          "Người ký: " + (unitSigning ? UNIT_SIGNING_APPROVERS : SIGNING_APPROVERS).map((a) => a.signer).join(", "),
           ...basis.map((ref) => "Văn bản sở cứ: " + ref),
           ...recipients.filter((e) => people[e.id]).map((e) => people[e.id] + ": " + e.owner),
           ...units.map((unit) => "Đơn vị nhận: " + unit),
@@ -91,7 +97,7 @@ export function DirectorSigningPage() {
   }
 
   return <AppShell title="Chỉnh sửa văn bản trình ký" crumbs={<><span>Ký điện tử</span><span>›</span><span>Văn bản trình ký</span></>}>
-    {draft && previewRole === "council" ? <form onSubmit={(event) => void submit(event)} className="space-y-4">
+    {draft && (previewRole === "council" || unitSigning) ? <form onSubmit={(event) => void submit(event)} className="space-y-4">
       <p className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">Hồ sơ chưa gửi người ký. Kiểm tra file và thông tin, sau đó bấm Trình ký.</p>
       <section className="space-y-4 rounded-lg border bg-card p-4">
         {heading(1, "Danh sách file")}
@@ -147,7 +153,7 @@ export function DirectorSigningPage() {
       </section>
       <section className="space-y-4 rounded-lg border bg-card p-4">
         <div className="flex flex-wrap justify-between gap-4">{heading(3, "Danh sách cá nhân ký duyệt")}<div className="flex flex-wrap gap-4">{toggle("Phát hành bên ngoài", "Phát hành bên ngoài")}{toggle("Trình ký song song", "Trình ký song song")}</div></div>
-        <table className="w-full text-left text-sm"><thead className="bg-muted"><tr><th className="p-3">TT</th><th>Ký ban hành</th><th>Đơn vị - Chức danh</th><th>Chữ ký</th></tr></thead><tbody>{SIGNING_APPROVERS.map((a, i) => <tr key={a.signer} className="border-t"><td className="p-3">{i + 1}</td><td>{a.signer}</td><td>{a.title}</td><td><input type="checkbox" checked disabled aria-label={`Chữ ký ${a.signer}`} /></td></tr>)}</tbody></table>
+        <table className="w-full text-left text-sm"><thead className="bg-muted"><tr><th className="p-3">TT</th><th>Ký ban hành</th><th>Đơn vị - Chức danh</th><th>Chữ ký</th></tr></thead><tbody>{(unitSigning ? UNIT_SIGNING_APPROVERS : SIGNING_APPROVERS).map((a, i) => <tr key={a.signer} className="border-t"><td className="p-3">{i + 1}</td><td>{a.signer}</td><td>{a.title}</td><td><input type="checkbox" checked disabled aria-label={`Chữ ký ${a.signer}`} /></td></tr>)}</tbody></table>
       </section>
       <section className="space-y-4 rounded-lg border bg-card p-4">
         <div className="flex flex-wrap justify-between gap-4">{heading(4, "Ban hành")}{toggle("Ban hành tự động", "Ban hành tự động")}</div>

@@ -1,4 +1,4 @@
-import { EVALUATIONS, type Evaluation } from "./evaluation";
+import { EVALUATIONS, type Evaluation, unitTotalScore } from "./evaluation";
 
 export type User = {
   employeeId: string;
@@ -29,10 +29,16 @@ export function canActOnSelf(e: Evaluation, user: User): boolean {
 export function validateSelfSubmission(e: Evaluation): string | null {
   const total = e.criteria.reduce((sum, c) => sum + c.weight, 0);
   const key = e.criteria.filter((c) => c.group === "A").reduce((sum, c) => sum + c.weight, 0);
-  if (!e.criteria.length || Math.abs(total - 1) > 0.00001 || Math.abs(key - 0.2) > 0.00001)
-    return "Tỷ trọng phải đủ 100%: nhiệm vụ trọng tâm 20%, các nhóm còn lại 80%.";
-  if (e.criteria.some((c) => !c.result.trim() || !Number.isInteger(c.self) || c.self < 1 || c.self > 5))
+  if (!e.criteria.length || Math.abs(total - 1) > 0.00001 || (e.block !== "Khối Đơn vị" && Math.abs(key - 0.2) > 0.00001))
+    return e.block === "Khối Đơn vị" ? "Tỷ trọng phải đủ 100%." : "Tỷ trọng phải đủ 100%: nhiệm vụ trọng tâm 20%, các nhóm còn lại 80%.";
+  const kpiCriteria = e.criteria.filter((c) => c.unitSection !== "F");
+  if (kpiCriteria.some((c) => !c.result.trim() || !Number.isInteger(c.self) || c.self < 1 || c.self > 5))
     return "Nhập đủ kết quả và điểm tự đánh giá 1–5 cho từng nhiệm vụ.";
+  const bonusCriteria = e.criteria.filter((c) => c.unitSection === "F");
+  if (e.block === "Khối Đơn vị" && bonusCriteria.some((c) => !Number.isFinite(c.self) || c.self < 0 || c.self > 5 || Math.round(c.self * 100) !== c.self * 100 || (c.self > 0 && !c.result.trim())))
+    return "Điểm cộng phải từ 0 đến 5, tối đa 2 số thập phân và cần nhập giải trình khi điểm cộng lớn hơn 0.";
+  if (e.block === "Khối Đơn vị" && unitTotalScore(e.criteria) > 5)
+    return "Tổng điểm KPI cộng điểm cộng không được vượt quá 5.";
   return null;
 }
 
