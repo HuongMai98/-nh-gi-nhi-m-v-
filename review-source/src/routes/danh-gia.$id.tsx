@@ -134,7 +134,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
   const [error, setError] = useState("");
   const [unitSigningOpen, setUnitSigningOpen] = useState(false);
   const strategyOffice = previewRole === "strategy" && ev.block === "Khối Đơn vị" && ev.step === "office";
-  const unitNotified = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && !!ev.officeSummarized && !!ev.unitNotifiedAt;
+  const unitReadyForSigning = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && !!ev.officeSummarized;
   const cqdvResponse = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && ev.step === "self" && !!ev.officeReturnPending;
   const cqdvReferenceScores = cqdvResponse ? items.map((item) => item.cqtt ?? item.council ?? null) : null;
   const own = !readOnly && ev.step !== "ceo" && (strategyOffice || roleOf(ev) === canonicalRole(previewRole) && (ev.step !== "self" || canActOnSelf(ev, CURRENT_USER)));
@@ -373,7 +373,7 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
               {a.label}
             </Button>
           ))}
-          {unitNotified && <Button onClick={() => setUnitSigningOpen(true)}><Send />Trình ký</Button>}
+          {unitReadyForSigning && <Button onClick={() => setUnitSigningOpen(true)}><Send />Trình ký CQ</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="Xuất file" title="Xuất file"><MoreVertical /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">

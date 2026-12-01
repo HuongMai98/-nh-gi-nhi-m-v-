@@ -197,7 +197,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
               const e = evaluations.find(e => e.id === id);
               if (!e) throw new Error("Không tìm thấy phiếu đánh giá để trình ký.");
               if (previewRole === "cqdv") {
-                if (e.block !== "Khối Đơn vị" || !e.officeSummarized || !e.unitNotifiedAt) throw new Error("Phiếu chưa được Ban Chiến lược thẩm định và thông báo cho CQĐV.");
+                if (e.block !== "Khối Đơn vị" || !e.officeSummarized) throw new Error("Phiếu chưa được Ban Chiến lược thẩm định.");
               } else if (!["council", "council_adjust"].includes(e.step) || !e.councilReviewed || !e.councilSummaryCreated) throw new Error("Hãy hoàn tất đánh giá và tổng hợp KI trước khi trình ký.");
               return e;
             });
