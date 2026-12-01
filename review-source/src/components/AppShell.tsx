@@ -191,7 +191,7 @@ export function AppShell({
                         >
                           <span className="block">
                             <span className="block font-semibold">
-                              {item.owner} · {item.unitResultSentAt ? "Đã nhận kết quả Khối Đơn vị" : statusLabelOf(item)}
+                              {item.owner} · {bclUnitNotice ? "Thông báo kết quả đánh giá" : item.unitResultSentAt ? "Đã nhận kết quả Khối Đơn vị" : statusLabelOf(item)}
                               {tag && <span className={cn("ml-2 rounded px-1.5 py-0.5 text-[11px] font-medium", overdue ? "bg-primary/10 text-primary" : "bg-amber-100 text-amber-800")}>{tag}</span>}
                             </span>
                             <span className="mt-1 block text-xs text-muted-foreground">
