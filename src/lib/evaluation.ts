@@ -39,7 +39,9 @@ export const isPerformerRole = (role: PreviewRole) => role === "performer" || ro
 export const canonicalRole = (role: PreviewRole): PreviewRole => isPerformerRole(role) ? "performer" : role;
 /** CQ và CQĐV chỉ được xem hồ sơ thuộc đúng khối của mình. */
 export const visibleBlockForRole = (role: PreviewRole): "Khối Cơ quan" | "Khối Đơn vị" | undefined =>
-  role === "cq" ? "Khối Cơ quan" : role === "cqdv" ? "Khối Đơn vị" : undefined;
+  role === "cq" || ["support_office", "politics", "hr", "support_strategy"].includes(role) ? "Khối Cơ quan"
+    : role === "cqdv" || role === "strategy" ? "Khối Đơn vị"
+    : undefined;
 export const visibleStagesForRole = (role: PreviewRole): Step[] | undefined =>
   role === "cqdv" ? ["self", "office", "ceo"] : undefined;
 /**

@@ -11,6 +11,8 @@ describe("tách vai trò CQ và CQĐV", () => {
     expect(ROLES.cqdv).toBe("CQĐV");
     expect(visibleBlockForRole("cqdv")).toBe("Khối Đơn vị");
     expect(visibleBlockForRole("cq")).toBe("Khối Cơ quan");
+    expect(visibleBlockForRole("strategy")).toBe("Khối Đơn vị");
+    expect(visibleBlockForRole("support_office")).toBe("Khối Cơ quan");
     expect(visibleStagesForRole("cqdv")).toEqual(["self", "office", "ceo"]);
     expect(selfEditable({ step: "self" } as never, "cqdv")).toBe(true);
   });
