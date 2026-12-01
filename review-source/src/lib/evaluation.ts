@@ -126,6 +126,7 @@ export const roleOf = (e: Evaluation): PreviewRole =>
 /** Nhãn trạng thái hiển thị (bước tùy chỉnh dùng tên bước). */
 export const statusLabelOf = (e: Evaluation) =>
   e.step === "custom" ? (customStageOf(e.block, e.customStageId)?.name ?? "Bước bổ sung")
+    : e.block === "Khối Đơn vị" && e.bclSigningStatus === "pending" ? "Đang trình ký CV"
     : e.block === "Khối Đơn vị" && e.step === "office" && e.officeSummarized ? "BCL đã thẩm định"
     : e.block === "Khối Đơn vị" && e.step === "office" ? "BCL thẩm định"
     : e.step === "self" && e.officeReturnPending ? (e.block === "Khối Đơn vị" ? "Chờ CQĐV phản hồi" : "Chờ CQ/CQĐV phản hồi") : STATUS[e.step].label;
@@ -301,6 +302,8 @@ export type Evaluation = {
   unitNotifiedAt?: string;
   /** CQĐV đã hoàn tất trình ký và gửi kết quả về CQTT/Cơ quan Chính trị. */
   unitResultSentAt?: string;
+  /** Ban Chiến lược đã trình ký công văn tổng hợp kết quả khối đơn vị. */
+  bclSigningStatus?: "pending";
 };
 export type Draft = { /** Bước đích người xử lý chọn khi trả về (không lưu vào hồ sơ). */ returnStage?: StageKey } & Partial<
   Pick<

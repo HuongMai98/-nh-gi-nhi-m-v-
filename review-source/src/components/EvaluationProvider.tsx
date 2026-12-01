@@ -183,7 +183,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
           if (!ids.length) return "Không có kết quả Khối Đơn vị để chuyển cho CQTT.";
           const at = new Date().toLocaleString("vi-VN");
           setEvaluations((current) => current.map((e) => ids.includes(e.id) && e.block === "Khối Đơn vị" && e.officeSummarized
-            ? { ...e, step: "council" as const, councilReviewed: true, councilSummaryCreated: true, councilConfirmed: { role: "council" as const, at }, unitResultSentAt: at }
+            ? { ...e, step: "council" as const, councilReviewed: true, councilSummaryCreated: true, councilConfirmed: { role: "council" as const, at }, unitResultSentAt: at, bclSigningStatus: "pending" as const }
             : e));
           return null;
         },
