@@ -74,6 +74,7 @@ const CQDV_RESPONSE_FILTER = "cqdv_response";
 const CQDV_BCL_REVIEWED_FILTER = "cqdv_bcl_reviewed";
 const STRATEGY_REVIEWED_FILTER = "strategy_reviewed";
 const STRATEGY_SIGNING_FILTER = "strategy_signing";
+const STRATEGY_SIGNED_FILTER = "strategy_signed";
 const listStage = (e: Evaluation) => e.step === "response" || e.step === "council_adjust" ? e.step : mainStageOf(e);
 const isCqdvResponse = (e: Evaluation) => e.block === "Khối Đơn vị" && e.step === "self" && e.officeReturnPending === true;
 const unitReviewScored = (e: Evaluation) => e.criteria.length > 0 && e.criteria.every((c) => c.unitSection === "F" || c.cqtt !== undefined);
@@ -140,11 +141,11 @@ function Index() {
   const canViewSupportSummary = ["politics", "hr", "support_strategy"].includes(previewRole) && !cqctUnitReadOnly;
   const activeView = isPerformerRole(previewRole) || (commenter && !((confirmer || canViewUnitKpi || canViewSupportSummary) && (view === "ki" || view === "kpi"))) ? "list" : view;
   const [period, setPeriod] = useState("Quý III/2026");
-  const [filter, setFilter] = useState<Set<string>>(new Set([...FILTER_STEPS.map((s) => s.key), CQDV_RESPONSE_FILTER, CQDV_BCL_REVIEWED_FILTER, STRATEGY_REVIEWED_FILTER, STRATEGY_SIGNING_FILTER]));
+  const [filter, setFilter] = useState<Set<string>>(new Set([...FILTER_STEPS.map((s) => s.key), CQDV_RESPONSE_FILTER, CQDV_BCL_REVIEWED_FILTER, STRATEGY_REVIEWED_FILTER, STRATEGY_SIGNING_FILTER, STRATEGY_SIGNED_FILTER]));
   // Đổi vai trò phải làm mới bộ lọc theo phạm vi mới; đặc biệt CQĐV luôn nhìn thấy
   // các phiếu BCL đã gửi điều chỉnh với trạng thái "Chờ CQĐV phản hồi".
   useEffect(() => {
-    setFilter(new Set([...FILTER_STEPS.map((s) => s.key), CQDV_RESPONSE_FILTER, CQDV_BCL_REVIEWED_FILTER, STRATEGY_REVIEWED_FILTER, STRATEGY_SIGNING_FILTER]));
+    setFilter(new Set([...FILTER_STEPS.map((s) => s.key), CQDV_RESPONSE_FILTER, CQDV_BCL_REVIEWED_FILTER, STRATEGY_REVIEWED_FILTER, STRATEGY_SIGNING_FILTER, STRATEGY_SIGNED_FILTER]));
     setShowRecipientUnsentOnly(false);
   }, [previewRole]);
   const [selectedBatch, setSelectedBatch] = useState<string | undefined>();
@@ -189,7 +190,7 @@ function Index() {
             ? true
             // Ban Chiến lược chỉ nhận các phiếu Khối Đơn vị đã gửi sang BCL thẩm định.
             : strategyUnitInbox
-            ? e.block === "Khối Đơn vị" && ((e.step === "office" && (filter.has(STRATEGY_REVIEWED_FILTER) && e.officeSummarized || filter.has("office") && !e.officeSummarized)) || (e.bclSigningStatus === "pending" && filter.has(STRATEGY_SIGNING_FILTER)))
+            ? e.block === "Khối Đơn vị" && ((e.step === "office" && (filter.has(STRATEGY_REVIEWED_FILTER) && e.officeSummarized || filter.has("office") && !e.officeSummarized)) || (e.bclSigningStatus === "pending" && filter.has(STRATEGY_SIGNING_FILTER)) || (e.bclSigningStatus === "approved" && filter.has(STRATEGY_SIGNED_FILTER)))
             : (e.step === "custom" && !isPerformerRole(previewRole) && roleOf(e) === previewRole
               ? (previewRole === "office" || previewRole === "support_office" ? officeStatus : previewRole === "cqtt" ? cqttFilter : previewRole === "council" ? councilFilter : ceoFilter) === "pending"
               : commenter ? supportStatus(e, previewRole) === supportFilter : previewRole === "support_office" ? supportOfficeStatus(e) === officeStatus : previewRole === "office" ? officeAggregationStatus(e) === officeStatus : previewRole === "cqtt" ? cqttStatus(e) === cqttFilter : previewRole === "council" ? councilStatus(e.step, !!e.councilReviewed) === councilFilter : previewRole === "ceo" ? ceoStatus(e.step) === ceoFilter : roleStages ? roleStages.includes(listStage(e)) && (previewRole !== "cqdv" || filter.has(isCqdvResponse(e) ? CQDV_RESPONSE_FILTER : e.step === "office" && e.officeSummarized ? CQDV_BCL_REVIEWED_FILTER : listStage(e))) : filter.has(listStage(e)))) &&
@@ -371,6 +372,13 @@ function Index() {
                 <span className="ml-auto text-xs text-muted-foreground">
                   {evaluations.filter((e) => e.period === period && e.block === "Khối Đơn vị" && e.step === "office" && e.officeSummarized && e.bclSigningStatus !== "pending").length}
                 </span>
+              </label>
+            )}
+            {previewRole === "strategy" && (
+              <label className="flex cursor-pointer items-center gap-2 text-foreground">
+                <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(STRATEGY_SIGNED_FILTER)} onChange={() => toggle(STRATEGY_SIGNED_FILTER)} style={{ "--box": toneBoxColor.success } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
+                <span>Đã trình ký</span>
+                <span className="ml-auto text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && e.block === "Khối Đơn vị" && e.bclSigningStatus === "approved").length}</span>
               </label>
             )}
             {previewRole === "strategy" && (

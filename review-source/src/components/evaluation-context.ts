@@ -9,6 +9,7 @@ type EvaluationState = {
   setDirectorSigningDraft: (draft: DirectorSigningDraft | null) => void;
   notifyUnitBatch: (ids: string[]) => string | null;
   completeBclSigning: (ids: string[]) => string | null;
+  approveBclSigning: (ids: string[]) => string | null;
   evaluations: Evaluation[];
   signingFiles: Record<string, SigningAttachment[]>;
   submitDirectorSigning: (ids: string[], options?: { files?: SigningAttachment[]; note?: string }) => Promise<string | null>;
