@@ -187,12 +187,6 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
             : e));
           return null;
         },
-        approveBclSigning: (ids) => {
-          if (previewRole !== "strategy") return "Chỉ Trưởng Ban Chiến lược được phê duyệt tờ trình.";
-          if (!ids.length) return "Không có công văn đang trình ký.";
-          setEvaluations((current) => current.map((e) => ids.includes(e.id) && e.block === "Khối Đơn vị" && e.bclSigningStatus === "pending" ? { ...e, bclSigningStatus: "approved" as const } : e));
-          return null;
-        },
         submitDirectorSigning: async (ids, options = {}) => {
           if (previewRole !== "council" && previewRole !== "cqdv") return "Chỉ CQTT hoặc CQĐV được trình ký.";
           if (signingInFlight.current) return "Đang tạo hồ sơ trình ký, vui lòng chờ.";
