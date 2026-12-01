@@ -796,7 +796,7 @@ function Index() {
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary" title="Thẩm định" aria-label={`Thẩm định phiếu ${e.id}`} asChild><Link to="/danh-gia/$id" params={{ id: e.id }} search={{ mode: "edit" }}><ClipboardCheck className="h-4 w-4" /></Link></Button>
                             )}
                             {((previewRole === "cqtt" && ["cqtt", "cqtt_report"].includes(e.step)) || (previewRole === "council" && ["council", "council_adjust"].includes(e.step)) || (previewRole === "strategy" && e.block === "Khối Đơn vị" && e.step === "office")) && (
-                              <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary" title="Đánh giá" aria-label={`Đánh giá ${e.id}`} asChild><Link to="/danh-gia/$id" params={{ id: e.id }} search={{ mode: "edit" }}><ClipboardCheck className="h-4 w-4" /></Link></Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary" title={previewRole === "strategy" ? "Thẩm định" : "Đánh giá"} aria-label={`${previewRole === "strategy" ? "Thẩm định" : "Đánh giá"} ${e.id}`} asChild><Link to="/danh-gia/$id" params={{ id: e.id }} search={{ mode: "edit" }}><ClipboardCheck className="h-4 w-4" /></Link></Button>
                             )}
                             <Button variant="ghost" size="action" asChild>
                               <Link to="/danh-gia/$id" params={{ id: e.id }} title="Xem chi tiết" aria-label={`Xem chi tiết ${e.id}`}><Eye /></Link>
