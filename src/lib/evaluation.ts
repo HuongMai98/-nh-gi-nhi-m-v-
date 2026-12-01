@@ -265,6 +265,8 @@ export type Evaluation = {
   officeSummarized?: boolean | undefined;
   /** Văn phòng Tổ giúp việc đã thẩm định xong phiếu, trước khi tổng hợp gửi CQTT. */
   supportReviewed?: boolean | undefined;
+  /** Văn phòng Tổ giúp việc đã tạo dữ liệu tại tab Tổng hợp đánh giá. */
+  supportSummarized?: boolean | undefined;
   cqttAdjustmentPercent?: number | undefined;
   proposedKi?: Ki | undefined;
   reviewAssistant?: string;
@@ -318,6 +320,7 @@ export type Draft = { /** Bước đích người xử lý chọn khi trả về
     | "locationCompliance"
     | "laborCompliance"
     | "cultureCompliance"
+    | "supportSummarized"
   >
 >;
 export type Action =
@@ -827,6 +830,7 @@ export function transition(
     }
     if (action === "send") {
       if (role !== "support_office" || !e.supportReviewed) throw new Error("Phiếu chưa hoàn thành thẩm định.");
+      if (!e.supportSummarized) throw new Error("Phiếu chưa được tổng hợp đánh giá.");
       next = advance(e, { kind: "fixed", key: "support" });
     }
     else if (action === "return") return returnTo(e, role, "support", patch.returnStage, reason, at);
@@ -979,6 +983,8 @@ export function forwardOfficeBatch(
     throw new Error("Danh sách đã thay đổi. Chỉ gửi các phiếu đang ở bước Tổ giúp việc.");
   if (selected.some((e) => !e.supportReviewed))
     throw new Error("Cần bấm Hoàn thành TĐ cho tất cả phiếu trước khi gửi CQTT.");
+  if (selected.some((e) => !e.supportSummarized))
+    throw new Error("Cần bấm Tổng hợp đánh giá cho tất cả phiếu trước khi gửi CQTT.");
   const hasRequiredSupportConfirmation = (e: Evaluation, role: PreviewRole) =>
     e.supportOpinions?.some((opinion) =>
       opinion.confirmed && (opinion.role === role || (role === "strategy" && opinion.role === "support_strategy")),

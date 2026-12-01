@@ -58,7 +58,7 @@ export function AssessmentSummary({
   const [batchFeedback, setBatchFeedback] = useState("");
   // Văn phòng (đại diện Tổ giúp việc) tổng hợp các phiếu ở bước Tổ giúp việc và gửi CQTT.
   // Văn phòng (Tổ giúp việc) gửi riêng luồng Khối Cơ quan; phiếu Khối Đơn vị do luồng BCL xử lý.
-  const pending = (batchCandidates ?? []).filter((e) => e.step === "support" && e.block === "Khối Cơ quan" && e.supportReviewed);
+  const pending = (batchCandidates ?? []).filter((e) => e.step === "support" && e.block === "Khối Cơ quan" && e.supportReviewed && e.supportSummarized);
   // Văn phòng đếm phiếu chờ thẩm định; CQTT đếm phiếu đang hiển thị trong bảng.
   const countRows = previewRole === "support_office" ? pending : evaluations;
   const agencyCount = countRows.filter((e) => e.block === "Khối Cơ quan").length;

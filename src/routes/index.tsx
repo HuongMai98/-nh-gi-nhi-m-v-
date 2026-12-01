@@ -207,7 +207,7 @@ function Index() {
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const selectedRoleStatus = commenter ? supportFilter : previewRole === "office" || previewRole === "support_office" ? officeStatus : previewRole === "cqtt" ? cqttFilter : previewRole === "council" ? councilFilter : ceoFilter;
   const roleStatus = (e: Evaluation) => commenter ? supportStatus(e, previewRole) : previewRole === "support_office" ? supportOfficeStatus(e) : e.step === "custom" && roleOf(e) === previewRole ? "pending" : previewRole === "office" ? officeAggregationStatus(e) : previewRole === "cqtt" ? cqttStatus(e) : previewRole === "council" ? councilStatus(e.step, !!e.councilReviewed) : ceoStatus(e.step);
-  const roleStatusOptions = (commenter ? [{ key: "pending", label: "Chờ cho ý kiến" }, { key: "commented", label: "Đã xác nhận / cho ý kiến" }, { key: "sent", label: "Đã gửi CQTT" }] : previewRole === "support_office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "reviewed", label: "Chờ Tổng hợp" }, { key: "completed", label: "Đã gửi CQTT" }] : previewRole === "office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "completed", label: "Đã gửi tổ giúp việc" }] : previewRole === "cqtt" ? [{ key: "pending", label: "Chờ CQTT đánh giá" }, { key: "report", label: "Đã hoàn tất đánh giá" }, { key: "waiting", label: "Chờ CQ/CQĐV phản hồi" }, { key: "submitted", label: "Đã trình CQTT" }] : previewRole === "council" ? COUNCIL_FILTERS : CEO_FILTERS).map(option => ({ ...option, tone: option.key === "approved" || option.key === "completed" || option.key === "reviewed" || option.key === "report" || option.key === "commented" || option.key === "sent" ? "success" as const : option.key === "adjustment" || option.key === "waiting" ? "warning" as const : "info" as const }));
+  const roleStatusOptions = (commenter ? [{ key: "pending", label: "Chờ cho ý kiến" }, { key: "commented", label: "Đã xác nhận / cho ý kiến" }, { key: "sent", label: "Đã gửi CQTT" }] : previewRole === "support_office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "reviewed", label: "Đã thẩm định" }, { key: "summarized", label: "Đã tổng hợp" }, { key: "completed", label: "Đã gửi CQTT" }] : previewRole === "office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "completed", label: "Đã gửi tổ giúp việc" }] : previewRole === "cqtt" ? [{ key: "pending", label: "Chờ CQTT đánh giá" }, { key: "report", label: "Đã hoàn tất đánh giá" }, { key: "waiting", label: "Chờ CQ/CQĐV phản hồi" }, { key: "submitted", label: "Đã trình CQTT" }] : previewRole === "council" ? COUNCIL_FILTERS : CEO_FILTERS).map(option => ({ ...option, tone: option.key === "approved" || option.key === "completed" || option.key === "reviewed" || option.key === "summarized" || option.key === "report" || option.key === "commented" || option.key === "sent" ? "success" as const : option.key === "adjustment" || option.key === "waiting" ? "warning" as const : "info" as const }));
   const supportSummaryRows = canViewSupportSummary && activeView === "kpi"
     ? evaluations.filter((e) => e.period === period && e.block === "Khối Cơ quan" && e.step === "support")
     : rows;
@@ -505,7 +505,7 @@ function Index() {
               } : undefined}
               onCqttReturned={(count) => { setCqttFilter("waiting"); setCqttNotice(`Đã gửi điều chỉnh ${count} hồ sơ cho CQĐV/CQ. Hồ sơ chuyển sang trạng thái Chờ CQ/CQĐV phản hồi.`); }}
               batchCandidates={evaluations.filter(
-                (e) => e.period === period && (previewRole !== "support_office" || officeStatus === "pending"),
+                (e) => e.period === period && (previewRole !== "support_office" || officeStatus === "summarized"),
               )}
             />
           ) : (
@@ -611,6 +611,7 @@ function Index() {
               const atSupport = inScope.filter((e) => e.step === "support");
               const waitingForReview = atSupport.filter((e) => !e.supportReviewed);
               const reviewedSupport = atSupport.filter((e) => e.supportReviewed);
+              const summarizedSupport = reviewedSupport.filter((e) => e.supportSummarized);
               const progress = recipientSubmissionSummary(evaluations, period, "support_office");
               const chip = "rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground";
               return (
@@ -624,9 +625,17 @@ function Index() {
                       <button type="button" className={cn(chip, "hover:border-primary/40", showRecipientUnsentOnly && "border-primary/40 bg-accent text-primary")} onClick={() => setShowRecipientUnsentOnly((value) => !value)} aria-pressed={showRecipientUnsentOnly}>{showRecipientUnsentOnly ? "Hiện tất cả" : "Xem chưa gửi"} <b className="font-semibold tabular-nums">{progress.remaining}</b></button>
                       <span className={chip}>Chờ thẩm định <b className="font-semibold text-foreground tabular-nums">{waitingForReview.length}</b></span>
                       <span className={chip}>Chờ Tổng hợp <b className="font-semibold text-foreground tabular-nums">{reviewedSupport.length}</b></span>
+                      <span className={chip}>Đã tổng hợp <b className="font-semibold text-foreground tabular-nums">{summarizedSupport.length}</b></span>
                     </div>
                   </div>
-                   {(officeStatus === "pending" || officeStatus === "reviewed") && <Button onClick={() => setView("kpi")} disabled={showRecipientUnsentOnly || !reviewedSupport.length}><KanbanSquare />Tổng hợp đánh giá</Button>}
+                   {officeStatus === "reviewed" && <Button onClick={() => {
+                     let issue: string | null = null;
+                     for (const e of reviewedSupport) issue = issue ?? updateEvaluation(e.id, { supportSummarized: true });
+                     if (issue) { setOfficeNotice(issue); return; }
+                     setOfficeStatus("summarized");
+                     setView("kpi");
+                     setOfficeNotice(`Đã tổng hợp ${reviewedSupport.length} phiếu.`);
+                   }} disabled={showRecipientUnsentOnly || !reviewedSupport.length}><KanbanSquare />Tổng hợp đánh giá</Button>}
                   {officeNotice && <p role="status" className="w-full text-sm text-success">{officeNotice}</p>}
                 </div>
               );
