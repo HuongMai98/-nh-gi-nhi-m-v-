@@ -39,7 +39,20 @@ export const isPerformerRole = (role: PreviewRole) => role === "performer" || ro
 export const canonicalRole = (role: PreviewRole): PreviewRole => isPerformerRole(role) ? "performer" : role;
 /** CQ và CQĐV chỉ được xem hồ sơ thuộc đúng khối của mình. */
 export const visibleBlockForRole = (role: PreviewRole): "Khối Cơ quan" | "Khối Đơn vị" | undefined =>
-  role === "cq" ? "Khối Cơ quan" : role === "cqdv" ? "Khối Đơn vị" : undefined;
+  role === "cq" || ["support_office", "politics", "hr", "support_strategy"].includes(role) ? "Khối Cơ quan"
+    : role === "cqdv" || role === "strategy" ? "Khối Đơn vị"
+    : undefined;
+/** Tiến độ các phiếu đã được chuyển tới hộp thư của vai trò nhận. */
+export function recipientSubmissionSummary(
+  evaluations: Evaluation[],
+  period: string,
+  recipient: "strategy" | "support_office",
+): { total: number; sent: number; remaining: number } {
+  const block = recipient === "strategy" ? "Khối Đơn vị" : "Khối Cơ quan";
+  const scope = evaluations.filter((e) => e.period === period && e.block === block);
+  const sent = scope.filter((e) => recipient === "strategy" ? e.step !== "self" : !["self", "office"].includes(e.step)).length;
+  return { total: scope.length, sent, remaining: scope.length - sent };
+}
 export const visibleStagesForRole = (role: PreviewRole): Step[] | undefined =>
   role === "cqdv" ? ["self", "office", "ceo"] : undefined;
 /**
@@ -250,6 +263,10 @@ export type Evaluation = {
   councilAdjustRequest?: { role: PreviewRole; note: string; at: string; actorName?: string } | undefined;
   /** Văn phòng thẩm định đã bấm Tổng hợp đánh giá: phiếu có dữ liệu ở tab Tổng hợp đánh giá. */
   officeSummarized?: boolean | undefined;
+  /** Văn phòng Tổ giúp việc đã thẩm định xong phiếu, trước khi tổng hợp gửi CQTT. */
+  supportReviewed?: boolean | undefined;
+  /** Văn phòng Tổ giúp việc đã tạo dữ liệu tại tab Tổng hợp đánh giá. */
+  supportSummarized?: boolean | undefined;
   cqttAdjustmentPercent?: number | undefined;
   proposedKi?: Ki | undefined;
   reviewAssistant?: string;
@@ -303,6 +320,7 @@ export type Draft = { /** Bước đích người xử lý chọn khi trả về
     | "locationCompliance"
     | "laborCompliance"
     | "cultureCompliance"
+    | "supportSummarized"
   >
 >;
 export type Action =
@@ -805,7 +823,16 @@ export function transition(
     else throw new Error("Thao tác không hợp lệ.");
   } else if (e.step === "support") {
     // Văn phòng (đại diện Tổ giúp việc) tổng hợp và gửi CQTT; mọi bộ phận được gửi điều chỉnh CQ/CQĐV.
-    if (action === "send") next = advance(e, { kind: "fixed", key: "support" });
+    if (action === "finish") {
+      if (role !== "support_office") throw new Error("Chỉ Văn phòng Tổ giúp việc được hoàn thành thẩm định.");
+      next = { ...e, supportReviewed: true, supportSummarized: true };
+      return record(e, next, role, "Hoàn thành TĐ", "Văn phòng Tổ giúp việc đã hoàn thành thẩm định.", at);
+    }
+    if (action === "send") {
+      if (role !== "support_office" || !e.supportReviewed) throw new Error("Phiếu chưa hoàn thành thẩm định.");
+      if (!e.supportSummarized) throw new Error("Phiếu chưa được tổng hợp đánh giá.");
+      next = advance(e, { kind: "fixed", key: "support" });
+    }
     else if (action === "return") return returnTo(e, role, "support", patch.returnStage, reason, at);
     else throw new Error("Thao tác không hợp lệ.");
   } else if (e.step === "cqtt" || (e.step === "cqtt_report" && action === "request")) {
@@ -954,6 +981,10 @@ export function forwardOfficeBatch(
   // Văn phòng đại diện Tổ giúp việc: tổng hợp các phiếu ở bước Tổ giúp việc và gửi CQTT.
   if (selected.length !== selectedIds.size || selected.some((e) => e.step !== "support"))
     throw new Error("Danh sách đã thay đổi. Chỉ gửi các phiếu đang ở bước Tổ giúp việc.");
+  if (selected.some((e) => !e.supportReviewed))
+    throw new Error("Cần bấm Hoàn thành TĐ cho tất cả phiếu trước khi gửi CQTT.");
+  if (selected.some((e) => !e.supportSummarized))
+    throw new Error("Cần bấm Tổng hợp đánh giá cho tất cả phiếu trước khi gửi CQTT.");
   const hasRequiredSupportConfirmation = (e: Evaluation, role: PreviewRole) =>
     e.supportOpinions?.some((opinion) =>
       opinion.confirmed && (opinion.role === role || (role === "strategy" && opinion.role === "support_strategy")),
@@ -1392,10 +1423,12 @@ export function councilKiDraft(ki: Ki): Draft {
 }
 
 // Mẫu bước Tổ giúp việc: một số phiếu đã có ý kiến của các bộ phận.
-EVALUATIONS.filter((e) => e.step === "support").forEach((e, i) => {
+EVALUATIONS.filter((e) => e.step === "support").forEach((e) => {
+  const existing = new Map((e.supportOpinions ?? []).map((opinion) => [opinion.role, opinion]));
   e.supportOpinions = [
-    ...(i % 2 === 0 ? [{ role: "politics" as PreviewRole, dept: "Cơ quan Chính trị", note: "Thống nhất kết quả tự đánh giá.", at: "02/11/2026 09:00:00" }] : []),
-    ...(i % 3 === 0 ? [{ role: "hr" as PreviewRole, dept: "Tổ chức Nhân lực", note: "Đề nghị bổ sung minh chứng nhiệm vụ đào tạo nội bộ.", at: "02/11/2026 10:30:00" }] : []),
+    { role: "politics" as PreviewRole, dept: "Cơ quan Chính trị", note: existing.get("politics")?.note ?? "Thống nhất kết quả tự đánh giá.", at: existing.get("politics")?.at ?? "02/11/2026 09:00:00", confirmed: true },
+    { role: "hr" as PreviewRole, dept: "Tổ chức Nhân lực", note: existing.get("hr")?.note ?? "Đề nghị bổ sung minh chứng nhiệm vụ đào tạo nội bộ.", at: existing.get("hr")?.at ?? "02/11/2026 10:30:00", confirmed: true },
+    { role: "support_strategy" as PreviewRole, dept: "Ban Chiến lược", note: existing.get("support_strategy")?.note ?? "Thống nhất kết quả tổng hợp.", at: existing.get("support_strategy")?.at ?? "02/11/2026 11:00:00", confirmed: true },
   ];
 });
 

@@ -53,6 +53,7 @@ import {
   cqttScoredCount,
   cqttSummarizable,
   cqttInSummary,
+  recipientSubmissionSummary,
   officeInSummary,
   totalScore,
   type Step,
@@ -143,6 +144,7 @@ function Index() {
   // các phiếu BCL đã gửi điều chỉnh với trạng thái "Chờ CQĐV phản hồi".
   useEffect(() => {
     setFilter(new Set([...FILTER_STEPS.map((s) => s.key), CQDV_RESPONSE_FILTER, CQDV_BCL_REVIEWED_FILTER, STRATEGY_REVIEWED_FILTER]));
+    setShowRecipientUnsentOnly(false);
   }, [previewRole]);
   const [selectedBatch, setSelectedBatch] = useState<string | undefined>();
   const [ceoFilter, setCeoFilter] = useState<CeoFilter>("pending");
@@ -151,6 +153,7 @@ function Index() {
   const [cqttFilter, setCqttFilter] = useState<CqttStatus>(cqttSearch ?? "pending");
   const [officeStatus, setOfficeStatus] = useState<OfficeStatus>("pending");
   const [supportFilter, setSupportFilter] = useState<SupportStatus>("pending");
+  const [showRecipientUnsentOnly, setShowRecipientUnsentOnly] = useState(false);
   const [unitFilter, setUnitFilter] = useState("");
   const [kiFilter, setKiFilter] = useState("");
   const emptyAdvanced = { employeeId: "", owner: "", block: "", status: "", id: "" };
@@ -177,9 +180,13 @@ function Index() {
       evaluations.filter(
         (e) =>
           e.period === period &&
-          // Ban Chiến lược chỉ nhận các phiếu Khối Đơn vị đã gửi sang BCL thẩm định.
-          (cqttUnitResultInbox && e.block === "Khối Đơn vị" && !!e.unitResultSentAt
+          (showRecipientUnsentOnly && previewRole === "strategy"
+            ? e.block === "Khối Đơn vị" && e.step === "self"
+            : showRecipientUnsentOnly && previewRole === "support_office"
+            ? e.block === "Khối Cơ quan" && ["self", "office"].includes(e.step)
+            : cqttUnitResultInbox && e.block === "Khối Đơn vị" && !!e.unitResultSentAt
             ? true
+            // Ban Chiến lược chỉ nhận các phiếu Khối Đơn vị đã gửi sang BCL thẩm định.
             : strategyUnitInbox
             ? e.block === "Khối Đơn vị" && e.step === "office" && (filter.has(STRATEGY_REVIEWED_FILTER) && e.officeSummarized || filter.has("office") && !e.officeSummarized)
             : (e.step === "custom" && !isPerformerRole(previewRole) && roleOf(e) === previewRole
@@ -191,7 +198,7 @@ function Index() {
           (!kiFilter || (kiFilter === "unrated" ? !e.ki : (e.approvedKi ?? e.ki) === kiFilter)) &&
           `${e.unit} ${e.owner} ${ASSIGNING_UNIT.name}`.toLowerCase().includes(q.toLowerCase()),
       ),
-    [evaluations, period, filter, effectiveBlock, q, previewRole, roleStages, commenter, strategyUnitInbox, cqttResultInbox, officeStatus, supportFilter, cqttFilter, councilFilter, ceoFilter, unitFilter, kiFilter, extraFilter],
+    [evaluations, period, filter, effectiveBlock, q, previewRole, roleStages, commenter, strategyUnitInbox, cqttResultInbox, officeStatus, supportFilter, cqttFilter, councilFilter, ceoFilter, unitFilter, kiFilter, extraFilter, showRecipientUnsentOnly],
   );
   const [pageSize, setPageSize] = useState(10);
   const scope = JSON.stringify([previewRole, activeView, period, [...filter], effectiveBlock, q, officeStatus, supportFilter, cqttFilter, councilFilter, ceoFilter, unitFilter, kiFilter, extraFilter, pageSize]);
@@ -200,9 +207,11 @@ function Index() {
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const selectedRoleStatus = commenter ? supportFilter : previewRole === "office" || previewRole === "support_office" ? officeStatus : previewRole === "cqtt" ? cqttFilter : previewRole === "council" ? councilFilter : ceoFilter;
   const roleStatus = (e: Evaluation) => commenter ? supportStatus(e, previewRole) : previewRole === "support_office" ? supportOfficeStatus(e) : e.step === "custom" && roleOf(e) === previewRole ? "pending" : previewRole === "office" ? officeAggregationStatus(e) : previewRole === "cqtt" ? cqttStatus(e) : previewRole === "council" ? councilStatus(e.step, !!e.councilReviewed) : ceoStatus(e.step);
-  const roleStatusOptions = (commenter ? [{ key: "pending", label: "Chờ cho ý kiến" }, { key: "commented", label: "Đã xác nhận / cho ý kiến" }, { key: "sent", label: "Đã gửi CQTT" }] : previewRole === "support_office" ? [{ key: "pending", label: "Chờ tổng hợp" }, { key: "completed", label: "Đã gửi CQTT" }] : previewRole === "office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "completed", label: "Đã gửi tổ giúp việc" }] : previewRole === "cqtt" ? [{ key: "pending", label: "Chờ CQTT đánh giá" }, { key: "report", label: "Đã hoàn tất đánh giá" }, { key: "waiting", label: "Chờ CQ/CQĐV phản hồi" }, { key: "submitted", label: "Đã trình CQTT" }] : previewRole === "council" ? COUNCIL_FILTERS : CEO_FILTERS).map(option => ({ ...option, tone: option.key === "approved" || option.key === "completed" || option.key === "report" || option.key === "commented" || option.key === "sent" ? "success" as const : option.key === "adjustment" || option.key === "waiting" ? "warning" as const : "info" as const }));
+  const roleStatusOptions = (commenter ? [{ key: "pending", label: "Chờ cho ý kiến" }, { key: "commented", label: "Đã xác nhận / cho ý kiến" }, { key: "sent", label: "Đã gửi CQTT" }] : previewRole === "support_office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "reviewed", label: "Đã thẩm định" }, { key: "completed", label: "Đã gửi CQTT" }] : previewRole === "office" ? [{ key: "pending", label: "Chờ thẩm định" }, { key: "completed", label: "Đã gửi tổ giúp việc" }] : previewRole === "cqtt" ? [{ key: "pending", label: "Chờ CQTT đánh giá" }, { key: "report", label: "Đã hoàn tất đánh giá" }, { key: "waiting", label: "Chờ CQ/CQĐV phản hồi" }, { key: "submitted", label: "Đã trình CQTT" }] : previewRole === "council" ? COUNCIL_FILTERS : CEO_FILTERS).map(option => ({ ...option, tone: option.key === "approved" || option.key === "completed" || option.key === "reviewed" || option.key === "report" || option.key === "commented" || option.key === "sent" ? "success" as const : option.key === "adjustment" || option.key === "waiting" ? "warning" as const : "info" as const }));
   const supportSummaryRows = canViewSupportSummary && activeView === "kpi"
-    ? evaluations.filter((e) => e.period === period && e.block === "Khối Cơ quan" && e.step === "support")
+    ? evaluations.filter((e) => e.period === period && e.block === "Khối Cơ quan" && e.step === "support" && e.supportReviewed)
+    : previewRole === "support_office" && activeView === "kpi"
+    ? evaluations.filter((e) => e.period === period && e.block === "Khối Cơ quan" && e.step === "support" && e.supportReviewed)
     : rows;
   const aggregateRows = activeView === "kpi" && (previewRole === "support_office" || canViewSupportSummary)
     ? supportSummaryRows.filter((e) => e.block === "Khối Cơ quan")
@@ -498,7 +507,7 @@ function Index() {
               } : undefined}
               onCqttReturned={(count) => { setCqttFilter("waiting"); setCqttNotice(`Đã gửi điều chỉnh ${count} hồ sơ cho CQĐV/CQ. Hồ sơ chuyển sang trạng thái Chờ CQ/CQĐV phản hồi.`); }}
               batchCandidates={evaluations.filter(
-                (e) => e.period === period && (previewRole !== "support_office" || officeStatus === "pending"),
+                (e) => e.period === period && (previewRole !== "support_office" || officeStatus === "reviewed"),
               )}
             />
           ) : (
@@ -574,6 +583,7 @@ function Index() {
             {previewRole === "strategy" && activeView === "list" && (() => {
               const waiting = rows.filter((e) => e.step === "office");
               const scored = waiting.filter(unitReviewScored);
+              const progress = recipientSubmissionSummary(evaluations, period, "strategy");
               const chip = "rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground";
               return (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -581,7 +591,9 @@ function Index() {
                     <h2 className="text-base font-semibold">Danh sách đánh giá</h2>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <span className={chip + " font-medium text-foreground"}>{period}</span>
-                      <span className={chip}>Khối Đơn vị <b className="font-semibold text-foreground tabular-nums">{rows.length}</b> phiếu</span>
+                      <span className={chip}>Tổng phiếu <b className="font-semibold text-foreground tabular-nums">{progress.total}</b></span>
+                      <span className={chip}>Đã gửi BCL <b className="font-semibold text-foreground tabular-nums">{progress.sent}</b></span>
+                      <button type="button" className={cn(chip, "hover:border-primary/40", showRecipientUnsentOnly && "border-primary/40 bg-accent text-primary")} onClick={() => setShowRecipientUnsentOnly((value) => !value)} aria-pressed={showRecipientUnsentOnly}>{showRecipientUnsentOnly ? "Hiện tất cả" : "Xem chưa gửi"} <b className="font-semibold tabular-nums">{progress.remaining}</b></button>
                       <span className={chip}>Đã chấm điểm <b className="font-semibold text-foreground tabular-nums">{scored.length}</b></span>
                     </div>
                   </div>
@@ -590,7 +602,7 @@ function Index() {
                     if (issue) { setOfficeNotice(issue); return; }
                     setOfficeNotice("");
                     setView("ki");
-                  }} disabled={!scored.length} title="Tổng hợp các phiếu đã chấm điểm"><KanbanSquare />Tổng hợp đánh giá</Button>
+                   }} disabled={showRecipientUnsentOnly || !scored.length} title="Tổng hợp các phiếu đã chấm điểm"><KanbanSquare />Tổng hợp đánh giá</Button>
                   {officeNotice && <p role="status" className="w-full text-sm text-success">{officeNotice}</p>}
                 </div>
               );
@@ -599,6 +611,9 @@ function Index() {
               // Văn phòng (đại diện Tổ giúp việc): tổng hợp các phiếu ở bước Tổ giúp việc và gửi CQTT.
               const inScope = evaluations.filter((e) => e.period === period && (effectiveBlock === "all" || e.block === effectiveBlock));
               const atSupport = inScope.filter((e) => e.step === "support");
+              const waitingForReview = atSupport.filter((e) => !e.supportReviewed);
+              const reviewedSupport = atSupport.filter((e) => e.supportReviewed);
+              const progress = recipientSubmissionSummary(evaluations, period, "support_office");
               const chip = "rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground";
               return (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -606,12 +621,13 @@ function Index() {
                     <h2 className="text-base font-semibold">Danh sách đánh giá</h2>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <span className={chip + " font-medium text-foreground"}>{period}</span>
-                      <span className={chip}>Cơ quan <b className="font-semibold text-foreground tabular-nums">{rows.filter((e) => e.block === "Khối Cơ quan").length}</b> phiếu</span>
-                      <span className={chip}>Đơn vị <b className="font-semibold text-foreground tabular-nums">{rows.filter((e) => e.block === "Khối Đơn vị").length}</b> phiếu</span>
-                      <span className={chip}>Chờ tổng hợp <b className="font-semibold text-foreground tabular-nums">{atSupport.length}</b></span>
+                      <span className={chip}>Tổng phiếu <b className="font-semibold text-foreground tabular-nums">{progress.total}</b></span>
+                      <span className={chip}>Đã gửi Tổ giúp việc <b className="font-semibold text-foreground tabular-nums">{progress.sent}</b></span>
+                      <button type="button" className={cn(chip, "hover:border-primary/40", showRecipientUnsentOnly && "border-primary/40 bg-accent text-primary")} onClick={() => setShowRecipientUnsentOnly((value) => !value)} aria-pressed={showRecipientUnsentOnly}>{showRecipientUnsentOnly ? "Hiện tất cả" : "Xem chưa gửi"} <b className="font-semibold tabular-nums">{progress.remaining}</b></button>
+                      <span className={chip}>Chờ thẩm định <b className="font-semibold text-foreground tabular-nums">{waitingForReview.length}</b></span>
+                      <span className={chip}>Chờ Tổng hợp <b className="font-semibold text-foreground tabular-nums">{reviewedSupport.length}</b></span>
                     </div>
                   </div>
-                  {officeStatus === "pending" && <Button onClick={() => setView("kpi")} disabled={!atSupport.length}><KanbanSquare />Tổng hợp đánh giá</Button>}
                   {officeNotice && <p role="status" className="w-full text-sm text-success">{officeNotice}</p>}
                 </div>
               );

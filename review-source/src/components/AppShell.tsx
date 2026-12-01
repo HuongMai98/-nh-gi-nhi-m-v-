@@ -50,7 +50,9 @@ const roleGroupOf = (role: PreviewRole): RoleGroup =>
   ["cq", "cqdv"].includes(role) ? "cqdv" : ["council", "cqtt", "office"].includes(role) ? "council" : role === "strategy" ? "strategy" : ["support_office", "politics", "hr", "support_strategy"].includes(role) ? "support" : "other";
 const roleOptionsOf = (group: RoleGroup): { role: PreviewRole; label: string }[] => {
   if (group === "support") return [{ role: "support_office", label: "Văn phòng" }, { role: "politics", label: "Cơ quan Chính trị" }, { role: "hr", label: "Tổ chức Nhân lực" }, { role: "support_strategy", label: "Ban Chiến lược (Tổ giúp việc)" }];
-  if (group === "council") return [{ role: "cqtt", label: "Văn phòng" }, { role: "politics", label: "Cơ quan Chính trị (CQCT)" }];
+  // CQTT trên giao diện dùng luồng mới `council` (chấm điểm/tính Ki);
+  // `cqtt` chỉ giữ tương thích dữ liệu cũ.
+  if (group === "council") return [{ role: "council", label: "Văn phòng" }, { role: "politics", label: "Cơ quan Chính trị (CQCT)" }];
   if (group === "strategy") return [{ role: "strategy", label: "Khối Đơn vị (được cấu hình)" }];
   if (group === "cqdv") return [{ role: "cq", label: "Cơ quan" }, { role: "cqdv", label: "Đơn vị" }];
   return (Object.entries(ROLES) as [PreviewRole, string][]).filter(([role]) => !["performer", "ceo", "cqtt", "council", "cqdv"].includes(role)).map(([role, label]) => ({ role, label }));
