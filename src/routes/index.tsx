@@ -144,6 +144,7 @@ function Index() {
   // các phiếu BCL đã gửi điều chỉnh với trạng thái "Chờ CQĐV phản hồi".
   useEffect(() => {
     setFilter(new Set([...FILTER_STEPS.map((s) => s.key), CQDV_RESPONSE_FILTER, CQDV_BCL_REVIEWED_FILTER, STRATEGY_REVIEWED_FILTER]));
+    setShowRecipientUnsentOnly(false);
   }, [previewRole]);
   const [selectedBatch, setSelectedBatch] = useState<string | undefined>();
   const [ceoFilter, setCeoFilter] = useState<CeoFilter>("pending");
@@ -152,6 +153,7 @@ function Index() {
   const [cqttFilter, setCqttFilter] = useState<CqttStatus>(cqttSearch ?? "pending");
   const [officeStatus, setOfficeStatus] = useState<OfficeStatus>("pending");
   const [supportFilter, setSupportFilter] = useState<SupportStatus>("pending");
+  const [showRecipientUnsentOnly, setShowRecipientUnsentOnly] = useState(false);
   const [unitFilter, setUnitFilter] = useState("");
   const [kiFilter, setKiFilter] = useState("");
   const emptyAdvanced = { employeeId: "", owner: "", block: "", status: "", id: "" };
@@ -178,9 +180,13 @@ function Index() {
       evaluations.filter(
         (e) =>
           e.period === period &&
-          // Ban Chiến lược chỉ nhận các phiếu Khối Đơn vị đã gửi sang BCL thẩm định.
-          (cqttUnitResultInbox && e.block === "Khối Đơn vị" && !!e.unitResultSentAt
+          (showRecipientUnsentOnly && previewRole === "strategy"
+            ? e.block === "Khối Đơn vị" && e.step === "self"
+            : showRecipientUnsentOnly && previewRole === "support_office"
+            ? e.block === "Khối Cơ quan" && ["self", "office"].includes(e.step)
+            : cqttUnitResultInbox && e.block === "Khối Đơn vị" && !!e.unitResultSentAt
             ? true
+            // Ban Chiến lược chỉ nhận các phiếu Khối Đơn vị đã gửi sang BCL thẩm định.
             : strategyUnitInbox
             ? e.block === "Khối Đơn vị" && e.step === "office" && (filter.has(STRATEGY_REVIEWED_FILTER) && e.officeSummarized || filter.has("office") && !e.officeSummarized)
             : (e.step === "custom" && !isPerformerRole(previewRole) && roleOf(e) === previewRole
@@ -192,7 +198,7 @@ function Index() {
           (!kiFilter || (kiFilter === "unrated" ? !e.ki : (e.approvedKi ?? e.ki) === kiFilter)) &&
           `${e.unit} ${e.owner} ${ASSIGNING_UNIT.name}`.toLowerCase().includes(q.toLowerCase()),
       ),
-    [evaluations, period, filter, effectiveBlock, q, previewRole, roleStages, commenter, strategyUnitInbox, cqttResultInbox, officeStatus, supportFilter, cqttFilter, councilFilter, ceoFilter, unitFilter, kiFilter, extraFilter],
+    [evaluations, period, filter, effectiveBlock, q, previewRole, roleStages, commenter, strategyUnitInbox, cqttResultInbox, officeStatus, supportFilter, cqttFilter, councilFilter, ceoFilter, unitFilter, kiFilter, extraFilter, showRecipientUnsentOnly],
   );
   const [pageSize, setPageSize] = useState(10);
   const scope = JSON.stringify([previewRole, activeView, period, [...filter], effectiveBlock, q, officeStatus, supportFilter, cqttFilter, councilFilter, ceoFilter, unitFilter, kiFilter, extraFilter, pageSize]);
@@ -585,7 +591,7 @@ function Index() {
                       <span className={chip + " font-medium text-foreground"}>{period}</span>
                       <span className={chip}>Tổng phiếu <b className="font-semibold text-foreground tabular-nums">{progress.total}</b></span>
                       <span className={chip}>Đã gửi BCL <b className="font-semibold text-foreground tabular-nums">{progress.sent}</b></span>
-                      <span className={chip}>Còn lại <b className="font-semibold text-foreground tabular-nums">{progress.remaining}</b></span>
+                      <button type="button" className={cn(chip, "hover:border-primary/40", showRecipientUnsentOnly && "border-primary/40 bg-accent text-primary")} onClick={() => setShowRecipientUnsentOnly((value) => !value)} aria-pressed={showRecipientUnsentOnly}>{showRecipientUnsentOnly ? "Hiện tất cả" : "Xem chưa gửi"} <b className="font-semibold tabular-nums">{progress.remaining}</b></button>
                       <span className={chip}>Đã chấm điểm <b className="font-semibold text-foreground tabular-nums">{scored.length}</b></span>
                     </div>
                   </div>
@@ -594,7 +600,7 @@ function Index() {
                     if (issue) { setOfficeNotice(issue); return; }
                     setOfficeNotice("");
                     setView("ki");
-                  }} disabled={!scored.length} title="Tổng hợp các phiếu đã chấm điểm"><KanbanSquare />Tổng hợp đánh giá</Button>
+                   }} disabled={showRecipientUnsentOnly || !scored.length} title="Tổng hợp các phiếu đã chấm điểm"><KanbanSquare />Tổng hợp đánh giá</Button>
                   {officeNotice && <p role="status" className="w-full text-sm text-success">{officeNotice}</p>}
                 </div>
               );
@@ -613,11 +619,11 @@ function Index() {
                       <span className={chip + " font-medium text-foreground"}>{period}</span>
                       <span className={chip}>Tổng phiếu <b className="font-semibold text-foreground tabular-nums">{progress.total}</b></span>
                       <span className={chip}>Đã gửi Tổ giúp việc <b className="font-semibold text-foreground tabular-nums">{progress.sent}</b></span>
-                      <span className={chip}>Còn lại <b className="font-semibold text-foreground tabular-nums">{progress.remaining}</b></span>
+                      <button type="button" className={cn(chip, "hover:border-primary/40", showRecipientUnsentOnly && "border-primary/40 bg-accent text-primary")} onClick={() => setShowRecipientUnsentOnly((value) => !value)} aria-pressed={showRecipientUnsentOnly}>{showRecipientUnsentOnly ? "Hiện tất cả" : "Xem chưa gửi"} <b className="font-semibold tabular-nums">{progress.remaining}</b></button>
                       <span className={chip}>Chờ tổng hợp <b className="font-semibold text-foreground tabular-nums">{atSupport.length}</b></span>
                     </div>
                   </div>
-                  {officeStatus === "pending" && <Button onClick={() => setView("kpi")} disabled={!atSupport.length}><KanbanSquare />Tổng hợp đánh giá</Button>}
+                   {officeStatus === "pending" && <Button onClick={() => setView("kpi")} disabled={showRecipientUnsentOnly || !atSupport.length}><KanbanSquare />Tổng hợp đánh giá</Button>}
                   {officeNotice && <p role="status" className="w-full text-sm text-success">{officeNotice}</p>}
                 </div>
               );
