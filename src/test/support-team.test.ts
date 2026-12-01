@@ -49,10 +49,21 @@ describe("Tổ giúp việc", () => {
 
   it("Tổng hợp đánh giá của Văn phòng gửi CQTT các phiếu ở bước Tổ giúp việc", () => {
     const e = atSupport();
-    const [next] = forwardOfficeBatch([e], "support_office", [e.id], {}, "now");
-    expect(next!.step).toBe("council");
+    expect(() => forwardOfficeBatch([e], "support_office", [e.id], {}, "now")).toThrow(/Chưa đủ ý kiến xác nhận/);
     expect(() => forwardOfficeBatch([officeRecord()], "support_office", [officeRecord().id], {}, "now")).toThrow(/Tổ giúp việc/);
     expect(() => forwardOfficeBatch([e], "office", [e.id], {}, "now")).toThrow();
+  });
+
+  it("dữ liệu mẫu đã đủ xác nhận của ba phòng ban thì Văn phòng gửi được CQTT", () => {
+    const rows = EVALUATIONS.filter((e) => e.block === "Khối Cơ quan" && e.step === "support");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.supportOpinions?.some((opinion) => opinion.role === "politics" && opinion.confirmed)).toBe(true);
+      expect(row.supportOpinions?.some((opinion) => opinion.role === "hr" && opinion.confirmed)).toBe(true);
+      expect(row.supportOpinions?.some((opinion) => opinion.role === "support_strategy" && opinion.confirmed)).toBe(true);
+    }
+    const forwarded = forwardOfficeBatch(rows, "support_office", rows.map((row) => row.id), {}, "now");
+    expect(forwarded.filter((row) => rows.some((source) => source.id === row.id)).every((row) => row.step === "council")).toBe(true);
   });
 
   it("Cơ quan Chính trị / TCNL / Ban CL xác nhận đánh giá (giữ ý kiến nếu có)", () => {

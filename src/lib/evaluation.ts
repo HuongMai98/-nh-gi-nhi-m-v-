@@ -1392,10 +1392,12 @@ export function councilKiDraft(ki: Ki): Draft {
 }
 
 // Mẫu bước Tổ giúp việc: một số phiếu đã có ý kiến của các bộ phận.
-EVALUATIONS.filter((e) => e.step === "support").forEach((e, i) => {
+EVALUATIONS.filter((e) => e.step === "support").forEach((e) => {
+  const existing = new Map((e.supportOpinions ?? []).map((opinion) => [opinion.role, opinion]));
   e.supportOpinions = [
-    ...(i % 2 === 0 ? [{ role: "politics" as PreviewRole, dept: "Cơ quan Chính trị", note: "Thống nhất kết quả tự đánh giá.", at: "02/11/2026 09:00:00" }] : []),
-    ...(i % 3 === 0 ? [{ role: "hr" as PreviewRole, dept: "Tổ chức Nhân lực", note: "Đề nghị bổ sung minh chứng nhiệm vụ đào tạo nội bộ.", at: "02/11/2026 10:30:00" }] : []),
+    { role: "politics" as PreviewRole, dept: "Cơ quan Chính trị", note: existing.get("politics")?.note ?? "Thống nhất kết quả tự đánh giá.", at: existing.get("politics")?.at ?? "02/11/2026 09:00:00", confirmed: true },
+    { role: "hr" as PreviewRole, dept: "Tổ chức Nhân lực", note: existing.get("hr")?.note ?? "Đề nghị bổ sung minh chứng nhiệm vụ đào tạo nội bộ.", at: existing.get("hr")?.at ?? "02/11/2026 10:30:00", confirmed: true },
+    { role: "support_strategy" as PreviewRole, dept: "Ban Chiến lược", note: existing.get("support_strategy")?.note ?? "Thống nhất kết quả tổng hợp.", at: existing.get("support_strategy")?.at ?? "02/11/2026 11:00:00", confirmed: true },
   ];
 });
 
