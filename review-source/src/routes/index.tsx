@@ -597,12 +597,6 @@ function Index() {
                       <span className={chip}>Đã chấm điểm <b className="font-semibold text-foreground tabular-nums">{scored.length}</b></span>
                     </div>
                   </div>
-                  <Button onClick={() => {
-                    const issue = summarizeOffice(scored.map((e) => e.id));
-                    if (issue) { setOfficeNotice(issue); return; }
-                    setOfficeNotice("");
-                    setView("ki");
-                   }} disabled={showRecipientUnsentOnly || !scored.length} title="Tổng hợp các phiếu đã chấm điểm"><KanbanSquare />Tổng hợp đánh giá</Button>
                   {officeNotice && <p role="status" className="w-full text-sm text-success">{officeNotice}</p>}
                 </div>
               );
