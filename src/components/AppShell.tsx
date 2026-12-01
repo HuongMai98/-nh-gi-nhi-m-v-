@@ -206,35 +206,41 @@ export function AppShell({
                 </section>
               )}
             </div>
-            <div className="flex items-center gap-2" aria-label="Chọn vai trò và phòng ban">
-              <select
-                aria-label="Chọn vai trò"
-                value={roleGroup}
-                onChange={(event) => {
-                  const nextGroup = event.target.value as RoleGroup;
-                  setRoleGroup(nextGroup);
-                  setPreviewRole(roleOptionsOf(nextGroup)[0]?.role ?? previewRole);
-                  setNotificationsOpen(false);
-                }}
-                className="h-9 w-32 rounded-md border border-input bg-card px-2 text-sm 2xl:w-36"
-              >
-                <option value="cqdv">CQ/CQĐV</option>
-                <option value="support">Tổ giúp việc</option>
-                <option value="council">CQTT</option>
-                <option value="strategy">Ban Chiến lược</option>
-                {roleGroup === "other" && <option value="other">Vai trò khác</option>}
-              </select>
-              <select
-                aria-label="Chọn phòng ban"
-                value={selectedRoleOption}
-                onChange={(event) => {
-                  setPreviewRole(event.target.value as PreviewRole);
-                  setNotificationsOpen(false);
-                }}
-                className="h-9 w-40 rounded-md border border-input bg-card px-2 text-sm 2xl:w-48"
-              >
-                {roleOptions.map(({ role, label }) => <option key={role} value={role}>{label}</option>)}
-              </select>
+            <div className="flex items-end gap-2" aria-label="Chọn vai trò và phòng ban">
+              <div className="flex flex-col gap-1">
+                <span className="px-1 text-[11px] font-medium text-muted-foreground">Vai trò</span>
+                <select
+                  aria-label="Chọn vai trò"
+                  value={roleGroup}
+                  onChange={(event) => {
+                    const nextGroup = event.target.value as RoleGroup;
+                    setRoleGroup(nextGroup);
+                    setPreviewRole(roleOptionsOf(nextGroup)[0]?.role ?? previewRole);
+                    setNotificationsOpen(false);
+                  }}
+                  className="h-9 w-32 rounded-md border border-input bg-card px-2 text-sm 2xl:w-36"
+                >
+                  <option value="cqdv">CQ/CQĐV</option>
+                  <option value="support">Tổ giúp việc</option>
+                  <option value="council">CQTT</option>
+                  <option value="strategy">Ban Chiến lược</option>
+                  {roleGroup === "other" && <option value="other">Vai trò khác</option>}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="px-1 text-[11px] font-medium text-muted-foreground">Phòng/Ban</span>
+                <select
+                  aria-label="Chọn phòng ban"
+                  value={selectedRoleOption}
+                  onChange={(event) => {
+                    setPreviewRole(event.target.value as PreviewRole);
+                    setNotificationsOpen(false);
+                  }}
+                  className="h-9 w-40 rounded-md border border-input bg-card px-2 text-sm 2xl:w-48"
+                >
+                  {roleOptions.map(({ role, label }) => <option key={role} value={role}>{label}</option>)}
+                </select>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
