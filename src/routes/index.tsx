@@ -507,7 +507,7 @@ function Index() {
               } : undefined}
               onCqttReturned={(count) => { setCqttFilter("waiting"); setCqttNotice(`Đã gửi điều chỉnh ${count} hồ sơ cho CQĐV/CQ. Hồ sơ chuyển sang trạng thái Chờ CQ/CQĐV phản hồi.`); }}
               batchCandidates={evaluations.filter(
-                (e) => e.period === period && (previewRole !== "support_office" || officeStatus === "summarized"),
+                (e) => e.period === period && (previewRole !== "support_office" || officeStatus === "reviewed"),
               )}
             />
           ) : (
