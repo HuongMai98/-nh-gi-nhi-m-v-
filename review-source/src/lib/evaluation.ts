@@ -595,14 +595,16 @@ export function summarizeOffice(e: Evaluation, role: PreviewRole, at: string): E
 }
 export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: string): Evaluation {
   const { returnStage: _returnStage, ...patch } = draft;
+  const strategyOfficeReview = role === "strategy" && e.block === "Khối Đơn vị" && e.step === "office";
   if (
-    roleOf(e) !== role ||
+    ((!strategyOfficeReview && roleOf(e) !== role) ||
     ["approved", "dispatch", "sign", "done"].includes(e.step)
+  )
   )
     throw new Error("Vai trò hoặc trạng thái không cho phép sửa hồ sơ.");
   if (e.step === "ceo") throw new Error("Hồ sơ đang trình ký; không được sửa điểm trên màn Đánh giá.");
   let next = { ...e };
-  const unitStrategyReview = ["office", "strategy"].includes(role) && e.block === "Khối Đơn vị" && e.step === "office";
+  const unitStrategyReview = strategyOfficeReview || (role === "office" && e.block === "Khối Đơn vị" && e.step === "office");
   const allowed =
     unitStrategyReview
       ? ["criteria", "reviewAssistant", "reviewRemark", "locationCompliance", "laborCompliance", "cultureCompliance"]
