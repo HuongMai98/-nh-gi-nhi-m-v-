@@ -139,7 +139,7 @@ export function EvaluationDetail({ ev, openUnitSigning = false, readOnly = false
   const [error, setError] = useState("");
   const [unitSigningOpen, setUnitSigningOpen] = useState(openUnitSigning);
   const strategyOffice = previewRole === "strategy" && ev.block === "Khối Đơn vị" && ev.step === "office";
-  const unitReadyForSigning = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && !!ev.officeSummarized;
+  const unitReadyForSigning = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && !!ev.officeSummarized && !ev.directorSigningStatus;
   const cqdvResponse = previewRole === "cqdv" && ev.block === "Khối Đơn vị" && ev.step === "self" && !!ev.officeReturnPending;
   const cqdvReferenceScores = cqdvResponse ? items.map((item) => item.cqtt ?? item.council ?? null) : null;
   const own = !readOnly && ev.step !== "ceo" && (strategyOffice || roleOf(ev) === canonicalRole(previewRole) && (ev.step !== "self" || canActOnSelf(ev, CURRENT_USER)));

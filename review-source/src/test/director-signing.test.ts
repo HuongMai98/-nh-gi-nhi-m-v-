@@ -31,3 +31,8 @@ it("a returned signing resets council completion and rejects stale signing resul
   const resent = transition({ ...returned,councilReviewed:true,councilSummaryCreated:true,councilConfirmed:{ role:"politics" as const, at:"t3" } },"council","submit",{},"t3");
   expect(resent.directorSigningId).not.toBe(pending.directorSigningId);
 });
+it("shows unit evaluations as signed after the director approves the signing flow", () => {
+  const unit = structuredClone(EVALUATIONS.find(e => e.block === "Khối Đơn vị")!);
+  expect(statusLabelOf({ ...unit, step: "done", directorSigningStatus: "approved" })).toBe("Đã phê duyệt");
+  expect(statusLabelOf({ ...unit, step: "ceo", directorSigningStatus: "pending" })).toBe("Đang trình ký");
+});

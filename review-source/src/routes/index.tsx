@@ -325,7 +325,7 @@ function Index() {
                 <span>{s.key === "office" && previewRole === "cqdv" ? "BCL đang thẩm định" : s.key === "office" && previewRole === "strategy" ? "BCL thẩm định" : s.label}</span>
                 <span className="ml-auto text-xs text-muted-foreground">
                   {
-                    evaluations.filter((e) => e.period === period && (effectiveBlock === "all" || e.block === effectiveBlock) && mainStageOf(e) === s.key && !(previewRole === "cqdv" && s.key === "self" && isCqdvResponse(e)) && !(previewRole === "cqdv" && s.key === "office" && e.officeSummarized) && !(previewRole === "strategy" && s.key === "office" && e.officeSummarized))
+                    evaluations.filter((e) => e.period === period && (effectiveBlock === "all" || e.block === effectiveBlock) && mainStageOf(e) === s.key && !(previewRole === "cqdv" && s.key === "self" && isCqdvResponse(e)) && !(previewRole === "cqdv" && s.key === "office" && e.officeSummarized && !e.directorSigningStatus) && !(previewRole === "strategy" && s.key === "office" && e.officeSummarized))
                       .length
                   }
                 </span>
@@ -335,7 +335,7 @@ function Index() {
               <label className="flex cursor-pointer items-center gap-2 text-foreground">
                 <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(CQDV_BCL_REVIEWED_FILTER)} onChange={() => toggle(CQDV_BCL_REVIEWED_FILTER)} style={{ "--box": toneBoxColor.success } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
                 <span>BCL đã thẩm định</span>
-                <span className="ml-auto text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && e.block === "Khối Đơn vị" && e.step === "office" && e.officeSummarized).length}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && e.block === "Khối Đơn vị" && e.step === "office" && e.officeSummarized && !e.directorSigningStatus).length}</span>
               </label>
             )}
             {previewRole === "cqdv" && (

@@ -949,7 +949,7 @@ export function receiveDirectorSigningResult(e: Evaluation, outcome: "approved" 
   const next: Evaluation = outcome === "approved"
     ? { ...e, step: "done", directorSigningStatus: "approved", approvedScore: e.councilScore, approvedKi: e.ki }
     : { ...e, step: "council", directorSigningStatus: "returned", councilReviewed: false, councilSummaryCreated: false, councilConfirmed: undefined, councilConfirmations: undefined, councilAdjustRequest: undefined, note: reason.trim(), approvedScore: undefined, approvedKi: undefined };
-  return record(e, next, "ceo", outcome === "approved" ? "GĐ phê duyệt trình ký" : "GĐ trả lại trình ký", reason.trim(), at);
+  return record(e, next, "ceo", outcome === "approved" && e.block === "Khối Đơn vị" ? "Đã trình ký" : outcome === "approved" ? "GĐ phê duyệt trình ký" : "GĐ trả lại trình ký", reason.trim(), at);
 }
 
 /** Bộ phận Tổ giúp việc đang đánh giá (không bắt buộc); gửi lại sẽ thay ý kiến trước của bộ phận đó. */

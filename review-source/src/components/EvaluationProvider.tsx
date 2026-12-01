@@ -204,7 +204,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
             const at = new Date().toLocaleString("vi-VN");
             const requestId = crypto.randomUUID();
             const updates = new Map(source.map(e => [e.id, previewRole === "cqdv"
-              ? { ...e, submittedForSignatureAt: at, directorSigningStatus: "pending" as const, directorSigningId: requestId }
+              ? { ...e, step: "ceo" as const, submittedForSignatureAt: at, directorSigningStatus: "pending" as const, directorSigningId: requestId }
               : e.block === "Khối Đơn vị" && e.unitResultSentAt
                 ? { ...e, submittedForSignatureAt: at, directorSigningStatus: "pending" as const, directorSigningId: requestId }
                 : { ...transition(e, "council", "submit", options.note ? { note: options.note } : {}, at), directorSigningId: requestId }] as const));
