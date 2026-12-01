@@ -53,6 +53,7 @@ import {
   cqttScoredCount,
   cqttSummarizable,
   cqttInSummary,
+  recipientSubmissionSummary,
   officeInSummary,
   totalScore,
   type Step,
@@ -574,6 +575,7 @@ function Index() {
             {previewRole === "strategy" && activeView === "list" && (() => {
               const waiting = rows.filter((e) => e.step === "office");
               const scored = waiting.filter(unitReviewScored);
+              const progress = recipientSubmissionSummary(evaluations, period, "strategy");
               const chip = "rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground";
               return (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -581,7 +583,9 @@ function Index() {
                     <h2 className="text-base font-semibold">Danh sách đánh giá</h2>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <span className={chip + " font-medium text-foreground"}>{period}</span>
-                      <span className={chip}>Khối Đơn vị <b className="font-semibold text-foreground tabular-nums">{rows.length}</b> phiếu</span>
+                      <span className={chip}>Tổng phiếu <b className="font-semibold text-foreground tabular-nums">{progress.total}</b></span>
+                      <span className={chip}>Đã gửi BCL <b className="font-semibold text-foreground tabular-nums">{progress.sent}</b></span>
+                      <span className={chip}>Còn lại <b className="font-semibold text-foreground tabular-nums">{progress.remaining}</b></span>
                       <span className={chip}>Đã chấm điểm <b className="font-semibold text-foreground tabular-nums">{scored.length}</b></span>
                     </div>
                   </div>
@@ -599,6 +603,7 @@ function Index() {
               // Văn phòng (đại diện Tổ giúp việc): tổng hợp các phiếu ở bước Tổ giúp việc và gửi CQTT.
               const inScope = evaluations.filter((e) => e.period === period && (effectiveBlock === "all" || e.block === effectiveBlock));
               const atSupport = inScope.filter((e) => e.step === "support");
+              const progress = recipientSubmissionSummary(evaluations, period, "support_office");
               const chip = "rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground";
               return (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -606,8 +611,9 @@ function Index() {
                     <h2 className="text-base font-semibold">Danh sách đánh giá</h2>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <span className={chip + " font-medium text-foreground"}>{period}</span>
-                      <span className={chip}>Cơ quan <b className="font-semibold text-foreground tabular-nums">{rows.filter((e) => e.block === "Khối Cơ quan").length}</b> phiếu</span>
-                      <span className={chip}>Đơn vị <b className="font-semibold text-foreground tabular-nums">{rows.filter((e) => e.block === "Khối Đơn vị").length}</b> phiếu</span>
+                      <span className={chip}>Tổng phiếu <b className="font-semibold text-foreground tabular-nums">{progress.total}</b></span>
+                      <span className={chip}>Đã gửi Tổ giúp việc <b className="font-semibold text-foreground tabular-nums">{progress.sent}</b></span>
+                      <span className={chip}>Còn lại <b className="font-semibold text-foreground tabular-nums">{progress.remaining}</b></span>
                       <span className={chip}>Chờ tổng hợp <b className="font-semibold text-foreground tabular-nums">{atSupport.length}</b></span>
                     </div>
                   </div>

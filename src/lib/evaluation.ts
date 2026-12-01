@@ -42,6 +42,17 @@ export const visibleBlockForRole = (role: PreviewRole): "Khối Cơ quan" | "Kh�
   role === "cq" || ["support_office", "politics", "hr", "support_strategy"].includes(role) ? "Khối Cơ quan"
     : role === "cqdv" || role === "strategy" ? "Khối Đơn vị"
     : undefined;
+/** Tiến độ các phiếu đã được chuyển tới hộp thư của vai trò nhận. */
+export function recipientSubmissionSummary(
+  evaluations: Evaluation[],
+  period: string,
+  recipient: "strategy" | "support_office",
+): { total: number; sent: number; remaining: number } {
+  const block = recipient === "strategy" ? "Khối Đơn vị" : "Khối Cơ quan";
+  const scope = evaluations.filter((e) => e.period === period && e.block === block);
+  const sent = scope.filter((e) => recipient === "strategy" ? e.step !== "self" : !["self", "office"].includes(e.step)).length;
+  return { total: scope.length, sent, remaining: scope.length - sent };
+}
 export const visibleStagesForRole = (role: PreviewRole): Step[] | undefined =>
   role === "cqdv" ? ["self", "office", "ceo"] : undefined;
 /**
