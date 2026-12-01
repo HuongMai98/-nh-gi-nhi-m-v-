@@ -612,6 +612,7 @@ function Index() {
               const inScope = evaluations.filter((e) => e.period === period && (effectiveBlock === "all" || e.block === effectiveBlock));
               const atSupport = inScope.filter((e) => e.step === "support");
               const waitingForReview = atSupport.filter((e) => !e.supportReviewed);
+              const reviewedSupport = atSupport.filter((e) => e.supportReviewed);
               const progress = recipientSubmissionSummary(evaluations, period, "support_office");
               const chip = "rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground";
               return (
