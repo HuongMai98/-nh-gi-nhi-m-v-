@@ -14,8 +14,8 @@ describe("Tổ giúp việc", () => {
     expect(officeAggregationStatus(e)).toBe("completed");
     expect(e.history?.at(-1)?.action).toBe("Gửi tổ giúp việc");
     const reviewed = transition(e, "support_office", "finish", {}, "now");
-    expect(() => transition(reviewed, "support_office", "send", {}, "now")).toThrow(/tổng hợp/);
-    expect(transition({ ...reviewed, supportSummarized: true }, "support_office", "send", {}, "now").step).toBe("council");
+    expect(reviewed.supportSummarized).toBe(true);
+    expect(transition(reviewed, "support_office", "send", {}, "now").step).toBe("council");
     expect(() => transition(e, "office", "send", {}, "now")).toThrow();
     expect(() => transition(e, "politics", "send", {}, "now")).toThrow();
   });

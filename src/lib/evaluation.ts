@@ -825,7 +825,7 @@ export function transition(
     // Văn phòng (đại diện Tổ giúp việc) tổng hợp và gửi CQTT; mọi bộ phận được gửi điều chỉnh CQ/CQĐV.
     if (action === "finish") {
       if (role !== "support_office") throw new Error("Chỉ Văn phòng Tổ giúp việc được hoàn thành thẩm định.");
-      next = { ...e, supportReviewed: true };
+      next = { ...e, supportReviewed: true, supportSummarized: true };
       return record(e, next, role, "Hoàn thành TĐ", "Văn phòng Tổ giúp việc đã hoàn thành thẩm định.", at);
     }
     if (action === "send") {

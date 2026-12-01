@@ -612,7 +612,6 @@ function Index() {
               const inScope = evaluations.filter((e) => e.period === period && (effectiveBlock === "all" || e.block === effectiveBlock));
               const atSupport = inScope.filter((e) => e.step === "support");
               const waitingForReview = atSupport.filter((e) => !e.supportReviewed);
-              const reviewedSupport = atSupport.filter((e) => e.supportReviewed);
               const progress = recipientSubmissionSummary(evaluations, period, "support_office");
               const chip = "rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground";
               return (
@@ -628,14 +627,6 @@ function Index() {
                       <span className={chip}>Chờ Tổng hợp <b className="font-semibold text-foreground tabular-nums">{reviewedSupport.length}</b></span>
                     </div>
                   </div>
-                   {officeStatus === "reviewed" && <Button onClick={() => {
-                     let issue: string | null = null;
-                     for (const e of reviewedSupport) issue = issue ?? updateEvaluation(e.id, { supportSummarized: true });
-                     if (issue) { setOfficeNotice(issue); return; }
-                     setOfficeStatus("summarized");
-                     setView("kpi");
-                     setOfficeNotice(`Đã tổng hợp ${reviewedSupport.length} phiếu.`);
-                   }} disabled={showRecipientUnsentOnly || !reviewedSupport.length}><KanbanSquare />Tổng hợp đánh giá</Button>}
                   {officeNotice && <p role="status" className="w-full text-sm text-success">{officeNotice}</p>}
                 </div>
               );
