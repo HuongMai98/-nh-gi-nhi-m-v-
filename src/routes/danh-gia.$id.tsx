@@ -268,7 +268,9 @@ export function EvaluationDetail({ ev, readOnly = false, onEdit, onCqttFinished,
           : [{ action: "send", label: "Gửi tổ giúp việc" }]
         : ev.step === "support"
         ? previewRole === "support_office"
-          ? [{ action: "finish", label: "Hoàn thành TĐ" }]
+          ? ev.supportReviewed
+            ? [{ action: "send", label: "Gửi CQTT" }]
+            : [{ action: "finish", label: "Hoàn thành TĐ" }]
           : []
         : ev.step === "cqtt"
           ? [{ action: "finish", label: "Hoàn tất đánh giá" }]
