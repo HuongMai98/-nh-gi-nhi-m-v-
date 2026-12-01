@@ -34,3 +34,6 @@ dist-ssr
 # Local verification caches
 .npm-cache/
 .test-tmp/
+
+# Legacy nested app copy kept locally as a backup; the application lives at repo root.
+review-source/
