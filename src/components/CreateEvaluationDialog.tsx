@@ -1,3 +1,4 @@
+import type { SourceTask } from "@/lib/source-tasks";
 import { toast } from "sonner";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -77,7 +78,7 @@ export function CreateEvaluationDialog({ open, onOpenChange, onCreated, existing
     const fallback = group === "A" && block === "Khối Đơn vị" ? keyTaskFallbacks : [];
     const template = templateTasks.filter((task) => task.criterion.group === group && !existingGoals.has(task.criterion.goal));
     template.forEach((task) => existingGoals.add(task.criterion.goal));
-    return [...source, ...template, ...fallback.filter((task) => !existingGoals.has(task.criterion.goal))];
+    return [...source, ...template, ...fallback.filter((task) => !existingGoals.has(task.criterion.goal))] as SourceTask[];
   };
   const evaluationDate = existing?.evaluationDate ?? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const [deadline] = useState(existing?.deadline.split("/").reverse().join("-") ?? addDaysToDate(evaluationDate, 14));

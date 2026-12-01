@@ -406,7 +406,7 @@ function AggregateRow({
 }
 
 /** Dashboard phân bổ xếp loại Ki theo mẫu tổng hợp: tỷ lệ và số người. */
-function TaskDashboard({ evaluations: _evaluations, period = "Quý III/2026" }: { evaluations: Evaluation[]; period?: string }) {
+function TaskDashboard({ evaluations: _evaluations, period = "Quý III/2026" }: { evaluations: Evaluation[]; period?: string | undefined }) {
   const q3Stats = [
     { ki: "A+", percent: 29, people: 8, color: "#10b981", label: "Vượt xa yêu cầu" },
     { ki: "A", percent: 50, people: 14, color: "#3b82f6", label: "Vượt yêu cầu" },

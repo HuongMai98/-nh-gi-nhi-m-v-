@@ -333,7 +333,7 @@ function Index() {
             ))}
             {previewRole === "cqdv" && (
               <label className="flex cursor-pointer items-center gap-2 text-foreground">
-                <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(CQDV_BCL_REVIEWED_FILTER)} onChange={() => toggle(CQDV_BCL_REVIEWED_FILTER)} style={{ "--box": toneBoxColor.success } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
+                <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(CQDV_BCL_REVIEWED_FILTER)} onChange={() => toggle(CQDV_BCL_REVIEWED_FILTER)} style={{ "--box": toneBoxColor["success"] } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
                 <span>BCL đã thẩm định</span>
                 <span className="ml-auto text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && e.block === "Khối Đơn vị" && e.step === "office" && e.officeSummarized && !e.directorSigningStatus).length}</span>
               </label>
@@ -345,7 +345,7 @@ function Index() {
                     type="checkbox"
                     checked={filter.has(CQDV_RESPONSE_FILTER)}
                     onChange={() => toggle(CQDV_RESPONSE_FILTER)}
-                    style={{ "--box": toneBoxColor.warning } as React.CSSProperties}
+                    style={{ "--box": toneBoxColor["warning"] } as React.CSSProperties}
                     className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   />
                   <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" />
@@ -363,7 +363,7 @@ function Index() {
                     type="checkbox"
                     checked={filter.has(STRATEGY_REVIEWED_FILTER)}
                     onChange={() => toggle(STRATEGY_REVIEWED_FILTER)}
-                    style={{ "--box": toneBoxColor.success } as React.CSSProperties}
+                    style={{ "--box": toneBoxColor["success"] } as React.CSSProperties}
                     className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   />
                   <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" />
@@ -376,14 +376,14 @@ function Index() {
             )}
             {previewRole === "strategy" && (
               <label className="flex cursor-pointer items-center gap-2 text-foreground">
-                <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(STRATEGY_SIGNED_FILTER)} onChange={() => toggle(STRATEGY_SIGNED_FILTER)} style={{ "--box": toneBoxColor.success } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
+                <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(STRATEGY_SIGNED_FILTER)} onChange={() => toggle(STRATEGY_SIGNED_FILTER)} style={{ "--box": toneBoxColor["success"] } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
                 <span>Đã trình ký</span>
                 <span className="ml-auto text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && e.block === "Khối Đơn vị" && e.bclSigningStatus === "approved").length}</span>
               </label>
             )}
             {previewRole === "strategy" && (
               <label className="flex cursor-pointer items-center gap-2 text-foreground">
-                <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(STRATEGY_SIGNING_FILTER)} onChange={() => toggle(STRATEGY_SIGNING_FILTER)} style={{ "--box": toneBoxColor.info } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
+                <span className="relative grid size-5 shrink-0 place-items-center"><input type="checkbox" checked={filter.has(STRATEGY_SIGNING_FILTER)} onChange={() => toggle(STRATEGY_SIGNING_FILTER)} style={{ "--box": toneBoxColor["info"] } as React.CSSProperties} className="peer size-5 cursor-pointer appearance-none rounded-md border border-body bg-card checked:border-[var(--box)] checked:bg-[var(--box)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" /><Check aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3.5 text-white opacity-0 peer-checked:opacity-100" /></span>
                 <span>Đang trình ký CV</span>
                 <span className="ml-auto text-xs text-muted-foreground">{evaluations.filter((e) => e.period === period && e.block === "Khối Đơn vị" && e.bclSigningStatus === "pending").length}</span>
               </label>
