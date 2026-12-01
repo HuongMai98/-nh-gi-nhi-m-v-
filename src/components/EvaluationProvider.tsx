@@ -111,7 +111,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
   function updateEvaluation(id: string, patch: Draft, action?: Action): string | null {
     const e = evaluations.find((item) => item.id === id);
     if (!e) return "Không tìm thấy hồ sơ.";
-    const actingRole = previewRole === "strategy" && e.block === "Khối Đơn vị" && e.step === "office" ? "office" : actorRole;
+    const actingRole = previewRole === "strategy" && e.block === "Khối Đơn vị" && e.step === "office" ? "strategy" : actorRole;
     const canActAsAgency = previewRole === "cq" && e.block === "Khối Cơ quan";
     if (e.step === "self" && action === "submit" && !["cqdv"].includes(previewRole) && !canActAsAgency && !canSubmitEvaluation(e, CURRENT_USER))
       return "Chỉ người thực hiện hoặc người cùng đơn vị được gửi tổng hợp.";

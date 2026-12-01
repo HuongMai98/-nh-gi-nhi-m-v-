@@ -797,7 +797,8 @@ export function transition(
   patch: Draft,
   at: string,
 ): Evaluation {
-  if (roleOf(e) !== role && !(e.step === "support" && isSupportMemberOf(e.block, role) && action === "return"))
+  const strategyOfficeAction = role === "strategy" && e.block === "Khối Đơn vị" && e.step === "office";
+  if (roleOf(e) !== role && !strategyOfficeAction && !(e.step === "support" && isSupportMemberOf(e.block, role) && action === "return"))
     throw new Error("Vai trò không được thực hiện bước này.");
   const reason = (patch.note ?? e.note ?? "").trim();
   const requireReason = () => {
