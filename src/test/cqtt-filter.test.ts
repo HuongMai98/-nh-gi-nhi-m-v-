@@ -8,5 +8,7 @@ it("limits CQTT to received summaries and distinguishes submitted council record
   expect(cqttStatus({ ...e, step: "cqtt" })).toBe("pending");
   expect(cqttStatus({ ...e, step: "cqtt_report" })).toBe("report");
   expect(cqttStatus({ ...e, step: "response" })).toBe("waiting");
-  expect(cqttStatus({ ...e, step: "council" })).toBe("submitted");
+  expect(cqttStatus({ ...e, step: "council" })).toBe("pending");
+  expect(cqttStatus({ ...e, step: "council", councilReviewed: true })).toBe("report");
+  expect(cqttStatus({ ...e, step: "council_adjust" })).toBe("pending");
 });
