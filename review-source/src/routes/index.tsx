@@ -701,7 +701,7 @@ function Index() {
                       "Đơn vị giao",
                       "Đơn vị thực hiện",
                       "Khối",
-                      "Hạn đánh giá",
+                      "Ngày đánh giá",
                       "CBNV đánh giá",
                       "QLTT đánh giá",
                       "Xếp loại",
