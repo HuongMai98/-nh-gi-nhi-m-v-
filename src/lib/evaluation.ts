@@ -16,21 +16,32 @@ export type Step =
   | "done"
   /** Bước duyệt tùy chỉnh theo cấu hình (xem customStageId). */
   | "custom";
-export type PreviewRole = "performer" | "office" | "support_office" | "politics" | "hr" | "strategy" | "cqtt" | "council" | "ceo" | "admin";
+export type PreviewRole = "performer" | "cq" | "cqdv" | "office" | "support_office" | "politics" | "hr" | "strategy" | "support_strategy" | "cqtt" | "council" | "ceo" | "admin";
 export type Ki = "A+" | "A" | "B" | "C" | "D" | "K";
 export const ROLES: Record<PreviewRole, string> = {
   performer: "CQĐV/CQ",
+  cq: "CQ",
+  cqdv: "CQĐV",
   office: "Văn phòng thẩm định",
   support_office: "Văn phòng (Tổ giúp việc)",
   politics: "Cơ quan Chính trị",
   hr: "Tổ chức Nhân lực",
   strategy: "Ban Chiến lược",
+  support_strategy: "Ban Chiến lược (Tổ giúp việc)",
   /** Vai trò CQTT cũ (rà soát rồi gửi Hội đồng) đã gộp vào "council"; ẩn khỏi ô chọn vai trò. */
   cqtt: "CQTT (rà soát cũ)",
   council: "CQTT",
   ceo: "GĐ (trình ký)",
   admin: "Quản trị hệ thống",
 };
+/** Hai lựa chọn CQ/CQĐV dùng chung quyền của vai trò người thực hiện. */
+export const isPerformerRole = (role: PreviewRole) => role === "performer" || role === "cq" || role === "cqdv";
+export const canonicalRole = (role: PreviewRole): PreviewRole => isPerformerRole(role) ? "performer" : role;
+/** CQ và CQĐV chỉ được xem hồ sơ thuộc đúng khối của mình. */
+export const visibleBlockForRole = (role: PreviewRole): "Khối Cơ quan" | "Khối Đơn vị" | undefined =>
+  role === "cq" ? "Khối Cơ quan" : role === "cqdv" ? "Khối Đơn vị" : undefined;
+export const visibleStagesForRole = (role: PreviewRole): Step[] | undefined =>
+  role === "cqdv" ? ["self", "office", "ceo"] : undefined;
 /**
  * Tổ giúp việc: Văn phòng là đại diện (tổng hợp, gửi CQTT); Cơ quan Chính trị, Tổ chức Nhân lực,
  * Ban Chiến lược cho ý kiến (không bắt buộc). Cả 4 bộ phận được gửi điều chỉnh cho CQ/CQĐV.
@@ -39,13 +50,14 @@ export const SUPPORT_TEAM: { role: PreviewRole; name: string; lead?: boolean }[]
   { role: "support_office", name: "Văn phòng", lead: true },
   { role: "politics", name: "Cơ quan Chính trị" },
   { role: "hr", name: "Tổ chức Nhân lực" },
-  { role: "strategy", name: "Ban Chiến lược" },
+  { role: "support_strategy", name: "Ban Chiến lược" },
 ];
+export const REQUIRED_SUPPORT_OPINIONS: PreviewRole[] = ["politics", "hr", "strategy"];
 export const isSupportRole = (role: PreviewRole) => SUPPORT_TEAM.some((m) => m.role === role);
 /** Bộ phận cho ý kiến (không gồm Văn phòng đại diện). */
 export const isSupportCommenter = (role: PreviewRole) => isSupportRole(role) && role !== "support_office";
 /** Vai trò tham gia bước Tổ giúp việc theo cấu hình Khối (Văn phòng (Tổ giúp việc) chủ trì). */
-export const isSupportMemberOf = (block: Evaluation["block"], role: PreviewRole) => stageRoles(block, "support").includes(role);
+export const isSupportMemberOf = (block: Evaluation["block"], role: PreviewRole) => stageRoles(block, "support").includes(role) || (role === "support_strategy" && stageRoles(block, "support").includes("strategy"));
 /** Bộ phận cho ý kiến ở bước Tổ giúp việc theo cấu hình Khối (trừ vai trò chủ trì). */
 export const isSupportCommenterOf = (block: Evaluation["block"], role: PreviewRole) => isSupportMemberOf(block, role) && role !== "support_office";
 export type SupportOpinion = { role: PreviewRole; dept: string; note: string; at: string; actorName?: string; confirmed?: boolean };
@@ -101,7 +113,9 @@ export const roleOf = (e: Evaluation): PreviewRole =>
 /** Nhãn trạng thái hiển thị (bước tùy chỉnh dùng tên bước). */
 export const statusLabelOf = (e: Evaluation) =>
   e.step === "custom" ? (customStageOf(e.block, e.customStageId)?.name ?? "Bước bổ sung")
-    : e.step === "self" && e.officeReturnPending ? "Chờ CQ/CQĐV phản hồi" : STATUS[e.step].label;
+    : e.block === "Khối Đơn vị" && e.step === "office" && e.officeSummarized ? "BCL đã thẩm định"
+    : e.block === "Khối Đơn vị" && e.step === "office" ? "BCL thẩm định"
+    : e.step === "self" && e.officeReturnPending ? (e.block === "Khối Đơn vị" ? "Chờ CQĐV phản hồi" : "Chờ CQ/CQĐV phản hồi") : STATUS[e.step].label;
 export const statusToneOf = (e: Evaluation): StatusTone =>
   e.step === "self" && e.officeReturnPending ? "warning" : STATUS[e.step].tone;
 export function mainStage(step: Step): MainStage {
@@ -132,8 +146,14 @@ const statusTones: Record<Step, StatusTone> = {
 export const STATUS = Object.fromEntries(
   STEPS.map((s) => [s.key, { label: s.label, tone: statusTones[s.key] }]),
 ) as Record<Step, { label: string; tone: StatusTone }>;
+export type UnitSection = "A" | "B" | "C" | "D" | "E" | "F";
+export type UnitSubsection = "B-I" | "B-II" | "B-III" | "C-I" | "C-II" | "C-III" | "D-II" | "E-I";
 export type Criterion = {
   group: "A" | "B-I" | "B-II";
+  /** Nhóm hiển thị riêng của biểu mẫu Khối Đơn vị theo sheet Chốt_Đánh giá TGD_Q2.26. */
+  unitSection?: UnitSection | undefined;
+  /** Tiểu mục theo sheet Chốt_Đánh giá TGD_Q2.26. */
+  unitSubsection?: UnitSubsection | undefined;
   goal: string;
   kpi: string;
   unit: string;
@@ -141,6 +161,8 @@ export type Criterion = {
   startDate?: string | undefined;
   endDate?: string | undefined;
   weight: number;
+  /** Chỉ tiêu được giao trong đúng kỳ đánh giá, dùng cho biểu mẫu Khối Đơn vị. */
+  assignedTarget?: string | undefined;
   target: { t: string; b: string; s: string };
   result: string;
   self: number;
@@ -148,6 +170,42 @@ export type Criterion = {
   /** QLTT (CQTT) đánh giá từng công việc, thang 1–5. */
   cqtt?: number | undefined;
 };
+export const UNIT_SECTION_LABELS: Record<UnitSection, string> = {
+  A: "A. CHUYỂN DỊCH NVT",
+  B: "B. NHÓM KPI TÀI CHÍNH",
+  C: "C. NHÓM KPI KHÁCH HÀNG",
+  D: "D. CHỈ TIÊU QUY TRÌNH/VẬN HÀNH NỘI BỘ",
+  E: "E. NHÓM KPI PHÁT TRIỂN TỔ CHỨC",
+  F: "F. ĐIỂM CỘNG",
+};
+export const UNIT_SUBSECTION_LABELS: Partial<Record<UnitSection, { key: UnitSubsection; label: string }[]>> = {
+  B: [{ key: "B-I", label: "I. DOANH THU" }, { key: "B-II", label: "II. LỢI NHUẬN TRƯỚC THUẾ" }, { key: "B-III", label: "III. DÒNG TIỀN" }],
+  C: [{ key: "C-I", label: "I. QUY MÔ KHÁCH HÀNG" }, { key: "C-II", label: "II. CHẤT LƯỢNG KHÁCH HÀNG" }, { key: "C-III", label: "III. CHẤT LƯỢNG DỊCH VỤ" }],
+  D: [{ key: "D-II", label: "II. KPI QUY TRÌNH" }],
+  E: [{ key: "E-I", label: "I. GÌN GIỮ NHÂN TÀI" }],
+};
+export function defaultUnitSection(criterion: Pick<Criterion, "group" | "goal" | "kpi">): UnitSection {
+  const text = `${criterion.goal} ${criterion.kpi}`.toLowerCase();
+  if (criterion.group === "A") return "A";
+  if (text.includes("doanh thu") || text.includes("tài chính") || text.includes("chi phí") || text.includes("quyết toán")) return "B";
+  if (text.includes("khách") || text.includes("sla") || text.includes("hài lòng")) return "C";
+  if (text.includes("đào tạo") || text.includes("nhân tài")) return "E";
+  return "D";
+}
+export function defaultUnitSubsection(criterion: Pick<Criterion, "group" | "goal" | "kpi"> & { unitSection?: UnitSection }): UnitSubsection | undefined {
+  const section = criterion.unitSection ?? defaultUnitSection(criterion);
+  const value = `${criterion.goal} ${criterion.kpi}`.toLowerCase();
+  if (section === "B") return value.includes("doanh thu") ? "B-I" : value.includes("lợi nhuận") || value.includes("thuế") || value.includes("chi phí") || value.includes("tài chính") ? "B-II" : "B-III";
+  if (section === "C") return value.includes("quy mô") || value.includes("số lượng khách") ? "C-I" : value.includes("chất lượng khách") || value.includes("hài lòng") ? "C-II" : "C-III";
+  if (section === "D") return "D-II";
+  if (section === "E") return "E-I";
+  return undefined;
+}
+export function assignedTargetPeriodLabel(period: string): string {
+  const match = period.match(/^Quý\s+(I|II|III|IV)\/(\d{4})$/);
+  if (!match) return "Chỉ tiêu giao";
+  return `Chỉ tiêu giao Quý ${match[1]}/${match[2]}`;
+}
 export type HistoryEntry = {
   actorName?: string;
   actorId?: string;
@@ -222,6 +280,10 @@ export type Evaluation = {
   submittedForSignatureAt?: string;
   directorSigningId?: string;
   directorSigningStatus?: "pending" | "approved" | "returned";
+  /** BCL đã gửi thông báo đến CQĐV tương ứng. */
+  unitNotifiedAt?: string;
+  /** CQĐV đã hoàn tất trình ký và gửi kết quả về CQTT/Cơ quan Chính trị. */
+  unitResultSentAt?: string;
 };
 export type Draft = { /** Bước đích người xử lý chọn khi trả về (không lưu vào hồ sơ). */ returnStage?: StageKey } & Partial<
   Pick<
@@ -244,7 +306,7 @@ export type Draft = { /** Bước đích người xử lý chọn khi trả về
   >
 >;
 export type Action =
-  "submit" | "send" | "return" | "request" | "respond" | "finish" | "approve" | "sign";
+  "submit" | "send" | "sign_letter" | "return" | "request" | "respond" | "finish" | "approve" | "sign";
 export const stageRole: Record<Step, PreviewRole> = {
   self: "performer",
   office: "office",
@@ -262,9 +324,22 @@ export const stageRole: Record<Step, PreviewRole> = {
   custom: "council",
 };
 export const selfEditable = (e: Evaluation, role: PreviewRole) =>
-  role === "performer" && e.step === "self";
+  isPerformerRole(role) && e.step === "self";
 export const totalScore = (items: Criterion[]) =>
   Math.round(items.reduce((n, c) => n + c.weight * c.self, 0) * 100) / 100;
+/** Điểm tổng trên biểu mẫu Khối Đơn vị: điểm KPI + điểm cộng, tối đa 5. */
+export const unitKpiScore = (items: Criterion[]) => totalScore(items.filter((c) => c.unitSection !== undefined && c.unitSection !== "F"));
+export const unitBonusScore = (items: Criterion[]) =>
+  Math.round(items.filter((c) => c.unitSection === "F").reduce((n, c) => n + c.self, 0) * 100) / 100;
+export const unitTotalScore = (items: Criterion[]) =>
+  Math.round((unitKpiScore(items) + unitBonusScore(items)) * 100) / 100;
+/** Điểm KPI + điểm cộng theo một cột chấm điểm của biểu mẫu đơn vị. */
+export const unitScoreTotal = (items: Criterion[], field: "self" | "cqtt" | "council") => {
+  const value = (c: Criterion) => Number(c[field] ?? 0);
+  const kpi = items.filter((c) => c.unitSection !== undefined && c.unitSection !== "F").reduce((sum, c) => sum + c.weight * value(c), 0);
+  const bonus = items.filter((c) => c.unitSection === "F").reduce((sum, c) => sum + value(c), 0);
+  return Math.round((kpi + bonus) * 100) / 100;
+};
 export const groupScore = (e: Evaluation, key: boolean) =>
   totalScore(e.criteria.filter((c) => (c.group === "A") === key));
 /** Điểm nhóm CQTT tính từ điểm chấm từng công việc; null khi chưa chấm đủ. */
@@ -493,9 +568,12 @@ export function requestCouncilAdjust(e: Evaluation, role: PreviewRole, note: str
 /** Tab Tổng hợp đánh giá của Văn phòng thẩm định chỉ có dữ liệu sau khi bấm Tổng hợp đánh giá. */
 export const officeInSummary = (e: Evaluation) => e.step !== "office" || !!e.officeSummarized;
 export function summarizeOffice(e: Evaluation, role: PreviewRole, at: string): Evaluation {
-  if (role !== "office" || e.step !== "office") throw new Error("Chỉ Văn phòng thẩm định tổng hợp phiếu đang chờ thẩm định.");
+  if (!(["office", "strategy"] as PreviewRole[]).includes(role) || e.step !== "office") throw new Error("Chỉ Văn phòng thẩm định hoặc Ban Chiến lược tổng hợp phiếu đang chờ thẩm định.");
+  if (role === "strategy" && e.block === "Khối Đơn vị" && e.criteria.some((c) => c.unitSection !== "F" && c.cqtt === undefined)) throw new Error(`${e.id}: chưa chấm đủ điểm BCL cho các KPI.`);
   if (e.officeSummarized) return e;
-  return record(e, { ...e, officeSummarized: true }, role, "Tổng hợp đánh giá", "", at);
+  const bclScore = role === "strategy" && e.block === "Khối Đơn vị" ? unitScoreTotal(e.criteria, "cqtt") : undefined;
+  const next = { ...e, officeSummarized: true, ...(bclScore !== undefined ? { councilScore: bclScore, ki: rating(bclScore).ki } : {}) };
+  return record(e, next, role, "Tổng hợp đánh giá", "", at);
 }
 export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: string): Evaluation {
   const { returnStage: _returnStage, ...patch } = draft;
@@ -506,8 +584,11 @@ export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: st
     throw new Error("Vai trò hoặc trạng thái không cho phép sửa hồ sơ.");
   if (e.step === "ceo") throw new Error("Hồ sơ đang trình ký; không được sửa điểm trên màn Đánh giá.");
   let next = { ...e };
+  const unitStrategyReview = role === "office" && e.block === "Khối Đơn vị" && e.step === "office";
   const allowed =
-    role === "office" && e.step === "office"
+    unitStrategyReview
+      ? ["criteria", "reviewAssistant", "reviewRemark", "locationCompliance", "laborCompliance", "cultureCompliance"]
+      : role === "office" && e.step === "office"
       ? ["reviewAssistant", "reviewRemark"]
       : selfEditable(e, role)
         ? ["criteria"]
@@ -526,7 +607,7 @@ export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: st
                 "cultureCompliance",
                 "note",
               ]
-            : role === "performer" && e.step === "response"
+            : isPerformerRole(role) && e.step === "response"
               ? ["response", "responseNote", "criteria"]
               : [];
   if (Object.keys(patch).some((k) => !allowed.includes(k)))
@@ -551,15 +632,25 @@ export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: st
     });
     next.councilTaskScored = true;
     if (next.criteria.some((c, i) => c.council !== e.criteria[i]!.council)) next.councilSummaryCreated = false;
-  } else if (patch.criteria && role === "cqtt") {
+  } else if (patch.criteria && (role === "cqtt" || unitStrategyReview)) {
     // CQTT đánh giá từng công việc (cột QLTT đánh giá): chỉ ghi điểm CQTT, không sửa dữ liệu cá nhân.
-    if (patch.criteria.length !== e.criteria.length)
+    if (!unitStrategyReview && patch.criteria.length !== e.criteria.length)
       throw new Error("Không được thay đổi mục tiêu gốc.");
-    next.criteria = e.criteria.map((c, i) => {
-      const incoming = patch.criteria![i]!;
-      if (incoming.cqtt !== undefined && (!Number.isFinite(incoming.cqtt) || incoming.cqtt < 1 || incoming.cqtt > 5))
-        throw new Error("Điểm QLTT đánh giá từng công việc phải từ 1 đến 5.");
-      return { ...c, cqtt: incoming.cqtt };
+    const incomingCriteria = patch.criteria!;
+    if (unitStrategyReview) {
+      const originalKpis = e.criteria.filter((c) => c.unitSection !== "F");
+      const incomingKpis = incomingCriteria.filter((c) => c.unitSection !== "F");
+      if (incomingKpis.length !== originalKpis.length || incomingKpis.some((c, i) => c.goal !== originalKpis[i]?.goal))
+        throw new Error("Chỉ được thêm, sửa hoặc xóa mục Điểm cộng; không được thay đổi mục tiêu KPI gốc.");
+    }
+    next.criteria = incomingCriteria.map((incoming, i) => {
+      const original = unitStrategyReview && incoming.unitSection === "F" ? undefined : e.criteria[i];
+      const c = original ?? incoming;
+      if (incoming.cqtt !== undefined && (!Number.isFinite(incoming.cqtt) || incoming.cqtt < (e.block === "Khối Đơn vị" && c.unitSection === "F" ? 0 : 1) || incoming.cqtt > 5 || (e.block === "Khối Đơn vị" && c.unitSection === "F" && Math.round(incoming.cqtt * 100) !== incoming.cqtt * 100)))
+        throw new Error("Điểm QLTT đánh giá từng công việc phải từ 1 đến 5; riêng điểm cộng được nhập từ 0 đến 5, tối đa 2 số thập phân.");
+      if (e.block === "Khối Đơn vị" && c.unitSection === "F" && (incoming.cqtt ?? 0) > 0 && !incoming.result.trim())
+        throw new Error("Điểm cộng QLTT lớn hơn 0 phải có giải trình.");
+      return { ...c, cqtt: incoming.cqtt, ...(unitStrategyReview && c.unitSection === "F" ? { result: incoming.result } : {}) };
     });
     // Sửa điểm chi tiết sau khi đã tổng hợp thì cần tổng hợp lại.
     if (next.criteria.some((c, i) => c.cqtt !== e.criteria[i]!.cqtt)) next.cqttSummarized = false;
@@ -568,8 +659,8 @@ export function saveDraft(e: Evaluation, role: PreviewRole, draft: Draft, at: st
       throw new Error("Không được thay đổi mục tiêu gốc.");
     next.criteria = e.criteria.map((c, i) => {
       const incoming = patch.criteria![i]!;
-      if (!Number.isInteger(incoming.self) || incoming.self < 0 || incoming.self > 5)
-        throw new Error("Điểm tự đánh giá từ 1–5.");
+      if (!Number.isFinite(incoming.self) || incoming.self < 0 || incoming.self > 5 || (e.block === "Khối Đơn vị" && c.unitSection === "F" ? Math.round(incoming.self * 100) !== incoming.self * 100 : !Number.isInteger(incoming.self)))
+        throw new Error("Điểm tự đánh giá phải từ 1 đến 5; riêng điểm cộng được nhập từ 0 đến 5, tối đa 2 số thập phân.");
       return { ...c, self: incoming.self, result: incoming.result };
     });
   }
@@ -708,6 +799,7 @@ export function transition(
   } else if (e.step === "office") {
     // Văn phòng thẩm định xong → Tổ giúp việc đang đánh giá.
     // Văn phòng thẩm định xong → bước bật kế tiếp (mặc định Tổ giúp việc).
+    if (action === "sign_letter") return record(e, e, role, "Trình ký công văn", "", at);
     if (action === "send") return record(e, advance(e, { kind: "fixed", key: "office" }), role, isStageEnabled(e.block, "support") ? "Gửi tổ giúp việc" : "Gửi đánh giá", "", at);
     else if (action === "return") return returnTo(e, role, "office", patch.returnStage, reason, at);
     else throw new Error("Thao tác không hợp lệ.");
@@ -749,14 +841,19 @@ export function transition(
       };
     } else if (next.response === "Tiếp thu") {
       validateResponseScores(e, next.criteria);
-      // Tiếp thu: cá nhân cập nhật lại dữ liệu và gửi CQTT rà soát, chấm điểm lại.
+      // Tiếp thu: Khối Cơ quan gửi lại Tổ giúp việc; các khối khác gửi CQTT rà soát lại.
       if (
         !scoresComplete(next.criteria, true) ||
         Math.abs(next.criteria.reduce((s, c) => s + c.weight, 0) - 1) > 0.00001 ||
         next.criteria.some((c) => !c.result.trim())
       )
         throw new Error("Nhập đủ kết quả, điểm 1–5 và tổng tỷ trọng 100% trước khi gửi lại CQTT.");
-      next = { ...next, responseBaseline: undefined, step: "cqtt" };
+      next = {
+        ...next,
+        responseBaseline: undefined,
+        step: e.block === "Khối Cơ quan" ? "support" : "cqtt",
+        ...(e.block === "Khối Cơ quan" ? { supportOpinions: [], officeBatchId: undefined } : {}),
+      };
     } else throw new Error("Chọn Tiếp thu hoặc Bảo lưu.");
     return record(
       e,
@@ -857,6 +954,12 @@ export function forwardOfficeBatch(
   // Văn phòng đại diện Tổ giúp việc: tổng hợp các phiếu ở bước Tổ giúp việc và gửi CQTT.
   if (selected.length !== selectedIds.size || selected.some((e) => e.step !== "support"))
     throw new Error("Danh sách đã thay đổi. Chỉ gửi các phiếu đang ở bước Tổ giúp việc.");
+  const hasRequiredSupportConfirmation = (e: Evaluation, role: PreviewRole) =>
+    e.supportOpinions?.some((opinion) =>
+      opinion.confirmed && (opinion.role === role || (role === "strategy" && opinion.role === "support_strategy")),
+    );
+  if (selected.some((e) => REQUIRED_SUPPORT_OPINIONS.some((role) => !hasRequiredSupportConfirmation(e, role))))
+    throw new Error("Chưa đủ ý kiến xác nhận của Cơ quan Chính trị, Tổ chức Nhân lực và Ban Chiến lược.");
   const scope = selected[0]!;
   if (selected.some((e) => e.period !== scope.period))
     throw new Error("Mỗi lần gửi phải cùng kỳ đánh giá.");
@@ -952,6 +1055,37 @@ const base: Criterion[] = [
   },
 ];
 
+// Nhiệm vụ mẫu bổ sung theo format Sheet Chốt_Đánh giá TGD_Q2.26.
+// Gắn trực tiếp vào phiếu Khối Đơn vị để không bị chuyển vào mục “Đã loại”.
+const unitDemoCriteria: Criterion[] = [
+  { group: "A", goal: "Triển khai hệ thống báo cáo quản trị", kpi: "Số báo cáo tự động hóa", method: "Đối chiếu danh sách báo cáo đã đưa vào sử dụng trên hệ thống quản trị.", unit: "Báo cáo", weight: 0.05, assignedTarget: "8", target: { t: "6", b: "8", s: "10" }, result: "9 báo cáo", self: 4 },
+  { group: "A", goal: "Hoàn thành sáng kiến chuyển đổi số trọng điểm", kpi: "Tỷ lệ hoàn thành sáng kiến", method: "Tổng hợp biên bản nghiệm thu và tiến độ thực hiện các sáng kiến được giao trong quý.", unit: "%", weight: 0.05, assignedTarget: "90%", target: { t: "80", b: "90", s: "100" }, result: "92%", self: 4 },
+  { group: "B-I", goal: "Cải thiện thời gian xử lý yêu cầu nội bộ", kpi: "Thời gian xử lý bình quân", method: "Tính thời gian bình quân từ lúc tiếp nhận đến lúc hoàn tất yêu cầu trên VOffice.", unit: "Giờ", weight: 0.1, assignedTarget: "24", target: { t: "36", b: "24", s: "12" }, result: "20", self: 4 },
+  { group: "B-I", goal: "Nâng cao chất lượng dịch vụ hỗ trợ", kpi: "Tỷ lệ hài lòng người dùng", method: "Tổng hợp kết quả khảo sát sau khi hoàn tất yêu cầu hỗ trợ trong quý.", unit: "%", weight: 0.1, assignedTarget: "90%", target: { t: "85", b: "90", s: "95" }, result: "93%", self: 4 },
+  { group: "B-I", goal: "Hoàn thành kế hoạch nâng cấp hạ tầng", kpi: "Tỷ lệ hạng mục hoàn thành", method: "Đối chiếu kế hoạch được phê duyệt với biên bản nghiệm thu từng hạng mục.", unit: "%", weight: 0.1, assignedTarget: "100%", target: { t: "90", b: "95", s: "100" }, result: "100%", self: 5 },
+  { group: "B-II", goal: "Kiểm soát rủi ro an toàn thông tin", kpi: "Tỷ lệ khắc phục cảnh báo đúng hạn", method: "Tổng hợp nhật ký xử lý cảnh báo và đối chiếu thời hạn khắc phục theo quy định ATTT.", unit: "%", weight: 0.04, assignedTarget: "95%", target: { t: "90", b: "95", s: "100" }, result: "97%", self: 4 },
+  { group: "B-II", goal: "Thực hiện kiểm tra tuân thủ định kỳ", kpi: "Số đợt kiểm tra", method: "Đếm số biên bản kiểm tra tuân thủ đã hoàn thành và được lưu trên hệ thống.", unit: "Đợt", weight: 0.04, assignedTarget: "3", target: { t: "2", b: "3", s: "4" }, result: "3", self: 4 },
+  // Dữ liệu mẫu theo từng tiểu mục của sheet Chốt_Đánh giá TGD_Q2.26.
+  { group: "B-I", unitSection: "B", unitSubsection: "B-I", goal: "Tăng trưởng doanh thu dịch vụ", kpi: "Doanh thu thực hiện", method: "Đối chiếu doanh thu thực hiện với kế hoạch quý.", unit: "Tỷ đồng", weight: 0.065, assignedTarget: "84,083", target: { t: "80,000", b: "84,083", s: "90,000" }, result: "86,200", self: 4 },
+  { group: "B-II", unitSection: "B", unitSubsection: "B-II", goal: "Cải thiện lợi nhuận trước thuế", kpi: "Lợi nhuận trước thuế", method: "Tổng hợp báo cáo tài chính quý đã được phê duyệt.", unit: "Tỷ đồng", weight: 0.065, assignedTarget: "12,000", target: { t: "10,000", b: "12,000", s: "14,000" }, result: "12,600", self: 4 },
+  { group: "B-II", unitSection: "B", unitSubsection: "B-III", goal: "Kiểm soát dòng tiền", kpi: "Dòng tiền thuần từ hoạt động kinh doanh", method: "Đối chiếu báo cáo lưu chuyển tiền tệ theo quý.", unit: "Tỷ đồng", weight: 0.065, assignedTarget: "6,000", target: { t: "5,000", b: "6,000", s: "7,000" }, result: "6,300", self: 4 },
+  { group: "B-I", unitSection: "C", unitSubsection: "C-I", goal: "Mở rộng quy mô khách hàng", kpi: "Số khách hàng mới", method: "Đếm số hợp đồng khách hàng mới phát sinh trong quý.", unit: "Khách hàng", weight: 0.065, assignedTarget: "120", target: { t: "100", b: "120", s: "140" }, result: "128", self: 4 },
+  { group: "B-I", unitSection: "C", unitSubsection: "C-II", goal: "Nâng cao chất lượng khách hàng", kpi: "Tỷ lệ khách hàng duy trì dịch vụ", method: "Đối chiếu danh sách khách hàng duy trì dịch vụ cuối kỳ.", unit: "%", weight: 0.065, assignedTarget: "95%", target: { t: "90", b: "95", s: "98" }, result: "96%", self: 4 },
+  { group: "B-I", unitSection: "C", unitSubsection: "C-III", goal: "Cải thiện chất lượng dịch vụ", kpi: "Điểm hài lòng khách hàng", method: "Tổng hợp kết quả khảo sát khách hàng sau cung cấp dịch vụ.", unit: "Điểm", weight: 0.065, assignedTarget: "4,5", target: { t: "4,0", b: "4,5", s: "4,8" }, result: "4,6", self: 4 },
+  { group: "B-II", unitSection: "D", unitSubsection: "D-II", goal: "Rút ngắn thời gian xử lý quy trình", kpi: "Thời gian xử lý bình quân", method: "Tính thời gian từ lúc tiếp nhận đến lúc hoàn tất hồ sơ.", unit: "Giờ", weight: 0.065, assignedTarget: "24", target: { t: "36", b: "24", s: "12" }, result: "20", self: 4 },
+  { group: "B-I", unitSection: "E", unitSubsection: "E-I", goal: "Gìn giữ nhân tài", kpi: "Tỷ lệ nhân sự chủ chốt được duy trì", method: "Đối chiếu danh sách nhân sự chủ chốt đầu kỳ và cuối kỳ.", unit: "%", weight: 0.065, assignedTarget: "95%", target: { t: "90", b: "95", s: "100" }, result: "97%", self: 4 },
+  // Bổ sung các nhiệm vụ còn thiếu để dữ liệu mẫu Khối Đơn vị đủ 100% tỷ trọng.
+  { group: "A", unitSection: "A", goal: "Triển khai sáng kiến trọng điểm của đơn vị", kpi: "Tỷ lệ hoàn thành sáng kiến trọng điểm", method: "Đối chiếu kế hoạch và biên bản nghiệm thu sáng kiến trong quý.", unit: "%", weight: 0.1, assignedTarget: "100%", target: { t: "80", b: "100", s: "110" }, result: "100%", self: 5 },
+  { group: "B-I", unitSection: "B", unitSubsection: "B-III", goal: "Tối ưu chi phí hoạt động", kpi: "Mức tiết giảm chi phí", method: "Đối chiếu chi phí thực tế với dự toán được phê duyệt.", unit: "%", weight: 0.1, assignedTarget: "5%", target: { t: "3", b: "5", s: "7" }, result: "5%", self: 5 },
+  { group: "B-I", unitSection: "C", unitSubsection: "C-III", goal: "Nâng cao trải nghiệm khách hàng", kpi: "Điểm trải nghiệm khách hàng", method: "Tổng hợp kết quả khảo sát trải nghiệm khách hàng cuối quý.", unit: "Điểm", weight: 0.1, assignedTarget: "4,5", target: { t: "4,0", b: "4,5", s: "4,8" }, result: "4,6", self: 5 },
+  { group: "B-II", unitSection: "D", unitSubsection: "D-II", goal: "Chuẩn hóa quy trình nội bộ", kpi: "Tỷ lệ quy trình được chuẩn hóa", method: "Đối chiếu danh mục quy trình đã ban hành và cập nhật trong quý.", unit: "%", weight: 0.04, assignedTarget: "95%", target: { t: "90", b: "95", s: "100" }, result: "95%", self: 5 },
+  { group: "B-I", unitSection: "E", unitSubsection: "E-I", goal: "Phát triển năng lực nhân sự", kpi: "Tỷ lệ hoàn thành đào tạo", method: "Đối chiếu kế hoạch đào tạo với danh sách nhân sự hoàn thành.", unit: "%", weight: 0.04, assignedTarget: "95%", target: { t: "90", b: "95", s: "100" }, result: "95%", self: 5 },
+];
+/** Bộ dữ liệu mẫu theo template CQĐV, chỉ gồm các nhiệm vụ có nhóm Đơn vị hợp lệ. */
+export const UNIT_TEMPLATE_CRITERIA: Criterion[] = unitDemoCriteria
+  .filter((criterion) => criterion.unitSection || criterion.group === "A")
+  .map((criterion) => ({ ...criterion, unitSection: criterion.unitSection ?? (criterion.group === "A" ? "A" : undefined) }));
+
 const units: [string, Evaluation["block"], Step, string][] = [
   ["Tổng công ty Giải pháp doanh nghiệp Viettel", "Khối Đơn vị", "ceo", "Đinh Ngọc Tuấn"],
   ["Ban Chiến lược Tập đoàn", "Khối Cơ quan", "council", "Phạm Hoàng Giang"],
@@ -987,8 +1121,12 @@ export const EVALUATIONS: Evaluation[] = units.map(([unit, block, step, owner], 
   approvedKi: step === "done" ? "A" : undefined,
   history: [],
   criteria: allocateCouncilScores(
-    base.map((c, j) => ({
+    (block === "Khối Đơn vị" ? UNIT_TEMPLATE_CRITERIA : base).map((c, j) => ({
       ...c,
+      assignedTarget: c.assignedTarget ?? c.target.t,
+      unitSection: c.unitSection ?? defaultUnitSection(c),
+      unitSubsection: c.unitSubsection ?? defaultUnitSubsection({ ...c, unitSection: c.unitSection ?? defaultUnitSection(c) }),
+      weight: block === "Khối Đơn vị" ? (c.unitSection ? c.weight : c.group === "A" ? 0.05 : c.group === "B-I" ? 0.1 : 0.04) : c.weight,
       // Sample task dates for the Q3 mockup, not live task-screen data.
       startDate: `2026-07-${String(1 + j * 2).padStart(2, "0")}`,
       endDate: `2026-09-${String(20 + j).padStart(2, "0")}`,
@@ -1056,6 +1194,45 @@ extraSamples.forEach(([owner, unit, block, step], index) => {
   });
 });
 
+// Phiếu mẫu BCL đã gửi điều chỉnh về CQĐV để kiểm tra bộ lọc “Chờ CQĐV phản hồi”.
+const cqdvResponseSamples = [
+  ["Nguyễn Hoàng Nam", "Tổng công ty Giải pháp doanh nghiệp Viettel"],
+  ["Lê Minh Anh", "Tổng công ty Viễn thông Viettel"],
+  ["Phạm Quốc Huy", "Trung tâm Công nghệ thông tin"],
+] as const;
+cqdvResponseSamples.forEach(([owner, unit], index) => {
+  const baseRecord = EVALUATIONS.find((e) => e.block === "Khối Đơn vị") ?? EVALUATIONS[0]!;
+  const sequence = String(86 + index).padStart(3, "0");
+  EVALUATIONS.push({
+    ...baseRecord,
+    id: "DG-2026-Q3-" + sequence,
+    owner,
+    unit,
+    block: "Khối Đơn vị",
+    step: "self",
+    employeeId: String(94000 + index),
+    assignmentRef: "GNV-2026-Q3-" + sequence,
+    deadline: String(26 + index) + "/11/2026",
+    updated: "02/11/2026 10:15:00",
+    selfSubmittedAt: "01/11/2026 09:00:00",
+    officeReturnPending: true,
+    cqttKey: undefined,
+    cqttFunction: undefined,
+    councilScore: undefined,
+    ki: undefined,
+    approvedScore: undefined,
+    approvedKi: undefined,
+    note: "BCL yêu cầu CQĐV phản hồi và cập nhật lại phiếu đánh giá.",
+    criteria: baseRecord.criteria.map((criterion) => ({
+      ...criterion,
+      target: { ...criterion.target },
+      // Giữ điểm QLTT đã chấm để CQĐV có dữ liệu tham chiếu khi phản hồi.
+      cqtt: criterion.unitSection === "F" ? undefined : Math.max(1, Math.min(5, criterion.self > 1 ? criterion.self - 1 : 1)),
+    })),
+    history: [{ at: "02/11/2026 10:15:00", role: "strategy", action: "request", note: "BCL yêu cầu CQĐV phản hồi và cập nhật lại phiếu đánh giá.", before: JSON.stringify({ step: "office" }), after: JSON.stringify({ step: "self", officeReturnPending: true }) }],
+  });
+});
+
 // Tăng số lượng mẫu để thử bảng tổng hợp, tìm kiếm và lọc hai khối.
 const SUPPORT_SAMPLE_COUNT = 6;
 const summaryUnits = [
@@ -1085,6 +1262,64 @@ for (let i = 0; i < 60; i++) {
     note: "", history: [],
   });
 }
+
+// Đồng bộ các phiếu mẫu Khối Đơn vị được sinh từ bản ghi Khối Cơ quan cũ.
+// Nếu không đồng bộ, nhiệm vụ bổ sung sẽ bị hiểu là “Đã loại” trên màn chỉnh sửa.
+EVALUATIONS.filter((e) => e.block === "Khối Đơn vị").forEach((e) => {
+  const unitGoals = new Set(UNIT_TEMPLATE_CRITERIA.map((criterion) => criterion.goal));
+  const existingUnitCriteria = e.criteria.filter((criterion) => unitGoals.has(criterion.goal));
+  const existingGoals = new Set(existingUnitCriteria.map((criterion) => criterion.goal));
+  const merged = [
+    ...existingUnitCriteria,
+    ...UNIT_TEMPLATE_CRITERIA.filter((criterion) => !existingGoals.has(criterion.goal)),
+  ].map((criterion, index) => ({
+    ...criterion,
+    assignedTarget: criterion.assignedTarget ?? criterion.target.t,
+    unitSection: criterion.unitSection ?? defaultUnitSection(criterion),
+    unitSubsection: criterion.unitSubsection ?? defaultUnitSubsection({ ...criterion, unitSection: criterion.unitSection ?? defaultUnitSection(criterion) }),
+    weight: criterion.unitSection ? criterion.weight : criterion.group === "A" ? 0.05 : criterion.group === "B-I" ? 0.1 : 0.04,
+    startDate: criterion.startDate ?? `2026-07-${String(1 + index * 2).padStart(2, "0")}`,
+    endDate: criterion.endDate ?? `2026-09-${String(20 + index).padStart(2, "0")}`,
+  }));
+  e.criteria = allocateCouncilScores(merged, e.councilScore);
+});
+
+// Phiếu mẫu đã được BCL chấm và tổng hợp, dùng để kiểm tra bộ lọc “BCL đã thẩm định”.
+const strategyReviewedSamples = [
+  ["Nguyễn Thành Công", "Tổng công ty Giải pháp doanh nghiệp Viettel"],
+  ["Trần Minh Quân", "Tổng công ty Viễn thông Viettel"],
+  ["Lê Quốc Bảo", "Trung tâm Công nghệ thông tin"],
+] as const;
+strategyReviewedSamples.forEach(([owner, unit], index) => {
+  const baseRecord = EVALUATIONS.find((e) => e.block === "Khối Đơn vị" && e.step === "office") ?? EVALUATIONS[0]!;
+  const sequence = String(89 + index).padStart(3, "0");
+  const criteria = baseRecord.criteria.map((criterion) => ({
+    ...criterion,
+    target: { ...criterion.target },
+    cqtt: criterion.unitSection === "F" ? undefined : Math.max(1, Math.min(5, criterion.self)),
+  }));
+  const bclScore = unitScoreTotal(criteria, "cqtt");
+  EVALUATIONS.push({
+    ...baseRecord,
+    id: "DG-2026-Q3-" + sequence,
+    owner,
+    unit,
+    block: "Khối Đơn vị",
+    step: "office",
+    employeeId: String(94100 + index),
+    assignmentRef: "GNV-2026-Q3-" + sequence,
+    deadline: String(29 + index) + "/11/2026",
+    updated: "03/11/2026 16:20:00",
+    officeSummarized: true,
+    cqttKey: undefined,
+    cqttFunction: undefined,
+    councilScore: bclScore,
+    ki: rating(bclScore).ki,
+    criteria,
+    note: "BCL đã chấm điểm và tổng hợp đánh giá.",
+    history: [{ at: "03/11/2026 16:20:00", role: "strategy", action: "Tổng hợp đánh giá", note: "BCL đã chấm điểm và tổng hợp đánh giá.", before: JSON.stringify({ step: "office" }), after: JSON.stringify({ step: "office", officeSummarized: true }) }],
+  });
+});
 
 export const getEvaluation = (id: string) => EVALUATIONS.find((e) => e.id === id);
 

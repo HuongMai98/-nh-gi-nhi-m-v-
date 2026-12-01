@@ -6,6 +6,8 @@ import {
   mockPerformerFor,
   rating,
   totalScore,
+  UNIT_TEMPLATE_CRITERIA,
+  unitScoreTotal,
   type Criterion,
 } from "@/lib/evaluation";
 describe("evaluation scoring", () => {
@@ -30,6 +32,10 @@ describe("evaluation scoring", () => {
         { weight: 0.6, self: 3 },
       ] as Criterion[]),
     ).toBe(3.8);
+  });
+  it("provides a complete unit template whose all-5 score is 5", () => {
+    expect(Math.round(UNIT_TEMPLATE_CRITERIA.reduce((sum, criterion) => sum + criterion.weight, 0) * 100)).toBe(100);
+    expect(unitScoreTotal(UNIT_TEMPLATE_CRITERIA.map((criterion) => ({ ...criterion, self: 5 })), "self")).toBe(5);
   });
   it("matches BM01 rating boundaries", () => {
     expect(rating(1.99).ki).toBe("D");

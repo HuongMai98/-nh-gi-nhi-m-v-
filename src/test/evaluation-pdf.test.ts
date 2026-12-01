@@ -42,7 +42,8 @@ it("builds a signing PDF containing GNV, evaluation and KI from actual records",
   const e = EVALUATIONS.find(e => e.step === "ceo")!;
   const definition = buildSigningDossierPdf([e]);
   const contents = JSON.stringify(definition.content);
-  expect(contents).toContain("PHIẾU GIAO NHIỆM VỤ/CÔNG VIỆC");
+  expect(contents).toContain("PHIẾU GIAO NHIỆM VỤ CỦA");
+  expect(contents).toContain("QUÝ III NĂM 2026");
   expect(contents).toContain("PHIẾU ĐÁNH GIÁ KẾT QUẢ");
   expect(contents).toContain("TỔNG HỢP KẾT QUẢ");
   expect(contents).toContain(e.owner);

@@ -90,6 +90,7 @@ export type WorkflowConfig = {
   notifications?: NotificationConfig;
   updatedAt?: string;
 };
+
 /** Bước cố định có thể đặt bước tùy chỉnh phía sau. */
 export const CUSTOM_ANCHORS: StageKey[] = ["self", "office", "support", "council", "ceo"];
 
@@ -173,14 +174,20 @@ export const RETIRED_STAGES: StageKey[] = ["cqtt"];
 export function defaultWorkflow(block: Block): WorkflowConfig {
   const unit = block === "Khối Cơ quan" ? "Văn phòng" : "Ban Chiến lược";
   const sla: Record<StageKey, number> = { self: 7, office: 3, support: 3, cqtt: 5, council: 5, ceo: 3, dispatch: 3, sign: 5 };
+  const unitStages = block === "Khối Đơn vị";
   return {
     block,
     stages: STAGE_ORDER.map((key) => ({
       key,
-      enabled: !RETIRED_STAGES.includes(key),
-      handler: key === "office" || key === "dispatch" ? unit : STAGES[key].handlers[0]!,
+      // Giữ bước Tổ giúp việc trong cấu hình tương thích, nhưng nextNode() bỏ qua bước này ở Khối Đơn vị.
+      enabled: unitStages ? ["self", "office", "support", "council", "ceo", "dispatch", "sign"].includes(key) : !RETIRED_STAGES.includes(key),
+      handler: unitStages
+        ? key === "office" || key === "support" || key === "council" || key === "dispatch" ? "Ban Chiến lược" : key === "ceo" || key === "sign" ? "PTGĐ chuyên trách" : STAGES[key].handlers[0]!
+        : key === "office" || key === "dispatch" ? unit : STAGES[key].handlers[0]!,
       slaDays: sla[key],
-      returnTo: [...(DEFAULT_RETURN[key] ?? [])],
+      returnTo: unitStages
+        ? key === "office" || key === "council" ? ["self"] : key === "ceo" ? ["self"] : []
+        : [...(DEFAULT_RETURN[key] ?? [])],
       roles: [...DEFAULT_STAGE_ROLES[key]],
       handlerOrgs: defaultHandlerOrgs(block, key),
       ...(key === "council" ? { confirmBy: [...DEFAULT_COUNCIL_CONFIRM.confirmBy], confirmCanAdjust: DEFAULT_COUNCIL_CONFIRM.confirmCanAdjust } : {}),
@@ -190,12 +197,13 @@ export function defaultWorkflow(block: Block): WorkflowConfig {
     notifications: { ...DEFAULT_NOTIFICATIONS },
   };
 }
+
 /** Các bước có thể trả về từ `key`: bước đứng trước, đang bật, thuộc danh sách đích hợp lệ. */
 export function returnOptions(c: WorkflowConfig, key: StageKey): StageKey[] {
   if (!RETURNABLE.includes(key)) return [];
   const idx = STAGE_ORDER.indexOf(key);
   return RETURN_TARGETS.filter(
-    (t) => STAGE_ORDER.indexOf(t) < idx && c.stages.find((s) => s.key === t)?.enabled,
+    (t) => STAGE_ORDER.indexOf(t) < idx && isStageEnabled(c.block, t),
   );
 }
 /** Đọc cấu hình đã lưu theo phiên bản cũ (nhánh cqttReturn/ceoReturn) sang dạng trả về theo bước. */
@@ -391,7 +399,9 @@ export type FlowNode = { kind: "fixed"; key: StageKey } | { kind: "custom"; id: 
 export function flowNodes(c: WorkflowConfig): (FlowNode & { enabled: boolean })[] {
   const nodes: (FlowNode & { enabled: boolean })[] = [];
   for (const key of STAGE_ORDER) {
-    nodes.push({ kind: "fixed", key, enabled: c.stages.find((s) => s.key === key)?.enabled ?? false });
+    // Khối Cơ quan gửi thẳng vào Tổ giúp việc; Văn phòng trong Tổ giúp việc là đầu mối thẩm định.
+    const enabled = c.block === "Khối Cơ quan" && key === "office" ? false : c.stages.find((s) => s.key === key)?.enabled ?? false;
+    nodes.push({ kind: "fixed", key, enabled });
     for (const cs of c.customStages ?? []) if (cs.after === key) nodes.push({ kind: "custom", id: cs.id, enabled: cs.enabled });
   }
   return nodes;
@@ -401,7 +411,7 @@ export function nextNode(block: Block, from: FlowNode, fallbackAfter?: StageKey)
   const nodes = flowNodes(getWorkflow(block));
   let idx = nodes.findIndex((n) => (from.kind === "fixed" ? n.kind === "fixed" && n.key === from.key : n.kind === "custom" && n.id === from.id));
   if (idx < 0 && fallbackAfter) idx = nodes.findIndex((n) => n.kind === "fixed" && n.key === fallbackAfter);
-  const next = nodes.slice(idx + 1).find((n) => n.enabled);
+  const next = nodes.slice(idx + 1).find((n) => n.enabled && !(block === "Khối Đơn vị" && n.kind === "fixed" && ["support", "cqtt"].includes(n.key)));
   return next ? (next.kind === "fixed" ? { kind: "fixed", key: next.key } : { kind: "custom", id: next.id }) : { kind: "fixed", key: "sign" };
 }
 export const customStageOf = (block: Block, id: string | undefined): CustomStage | undefined =>

@@ -4,7 +4,7 @@ import { Download, FileText, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEvaluations } from "@/components/evaluation-context";
-import { appendixFileName, buildAppendixPdf, buildKeyTaskAppraisalPdf, keyTaskAppraisalFileName, type KeyTaskItem } from "@/lib/evaluation-pdf";
+import { appendixFileName, buildAppendixPdf, buildAssignmentPdf, buildKeyTaskAppraisalPdf, buildUnitEvaluationPdf, keyTaskAppraisalFileName, type KeyTaskItem } from "@/lib/evaluation-pdf";
 import { createPdfBlob } from "@/lib/pdf-runtime";
 import { downloadSigningAttachment, type SigningAttachment } from "@/lib/director-signing";
 import type { Evaluation } from "@/lib/evaluation";
@@ -54,6 +54,7 @@ export function DirectorSigningDialog({ evaluations, open, onOpenChange }: {
   const key = evaluations.map((e) => e.id).join(",");
   const [gnvDocs, setGnvDocs] = useState<Doc[]>([]);
   const chosenKey = [...chosen].sort().join(",");
+  const unitOnly = evaluations.length === 1 && evaluations[0]?.block === "Khối Đơn vị";
   useEffect(() => {
     if (!open || !evaluations.length) return;
     let cancelled = false;
@@ -62,6 +63,34 @@ export function DirectorSigningDialog({ evaluations, open, onOpenChange }: {
     const next = nextPeriod(evaluations[0]!.period).label;
     (async () => {
       try {
+        if (unitOnly && picked.length === 1) {
+          const source = picked[0]!;
+          const items = nextKeyTasks(source);
+          if (items.length) {
+            const nextEvaluation: Evaluation = {
+              ...source,
+              period: next,
+              assignmentRef: nextAssignmentRef(source),
+              criteria: items.map((item) => ({
+                group: "A",
+                goal: item.goal,
+                kpi: item.kpi,
+                method: item.method,
+                unit: item.measure,
+                weight: item.weight,
+                target: item.target,
+                startDate: item.startDate,
+                endDate: item.endDate,
+                result: "",
+                self: 0,
+              })),
+            };
+            const blob = await createPdfBlob(buildAssignmentPdf(nextEvaluation));
+            const url = URL.createObjectURL(blob);
+            urls.push(url);
+            if (!cancelled) setGnvDocs([{ name: `Phieu_GNV_${nextEvaluation.assignmentRef}.pdf`, label: `Phiếu GNV kỳ tới · ${source.unit}`, blob, url }]);
+          }
+        } else {
         const specs = (["co-quan", "don-vi"] as const).flatMap((kind) => {
           const items = picked.filter((e) => (e.block === "Khối Cơ quan") === (kind === "co-quan")).flatMap(nextKeyTasks);
           return items.length ? [{ name: keyTaskAppraisalFileName(kind, next), label: `${kind === "co-quan" ? "Phụ lục II" : "Phụ lục IV"} · Phiếu GNV kỳ tới · ${items.length} nhiệm vụ trọng tâm`, def: buildKeyTaskAppraisalPdf(items, kind, next) }] : [];
@@ -74,6 +103,7 @@ export function DirectorSigningDialog({ evaluations, open, onOpenChange }: {
           built.push({ name: sp.name, label: sp.label, blob, url });
         }
         if (!cancelled) setGnvDocs(built);
+        }
       } catch (issue) {
         if (!cancelled) setError(issue instanceof Error ? issue.message : "Không tạo được PDF phiếu GNV kỳ tới.");
       }
@@ -95,10 +125,12 @@ export function DirectorSigningDialog({ evaluations, open, onOpenChange }: {
         const agencies = evaluations.filter((e) => e.block === "Khối Cơ quan");
         const units = evaluations.filter((e) => e.block !== "Khối Cơ quan");
         const period = evaluations[0]!.period;
-        const specs = [
-          ...(agencies.length ? [{ name: appendixFileName("co-quan", period), label: `Phụ lục I · Chỉ huy cơ quan · ${agencies.length} cá nhân`, def: buildAppendixPdf(agencies, "co-quan") }] : []),
-          ...(units.length ? [{ name: appendixFileName("don-vi", period), label: `Phụ lục III · Chỉ huy đơn vị · ${units.length} cá nhân`, def: buildAppendixPdf(units, "don-vi") }] : []),
-        ];
+        const specs = unitOnly
+          ? [{ name: `Phieu_danh_gia_${evaluations[0]!.id}.pdf`, label: `Phiếu đánh giá nhiệm vụ · ${evaluations[0]!.unit}`, def: buildUnitEvaluationPdf(evaluations[0]!) }]
+          : [
+              ...(agencies.length ? [{ name: appendixFileName("co-quan", period), label: `Phụ lục I · Chỉ huy cơ quan · ${agencies.length} cá nhân`, def: buildAppendixPdf(agencies, "co-quan") }] : []),
+              ...(units.length ? [{ name: appendixFileName("don-vi", period), label: `Phụ lục III · Chỉ huy đơn vị · ${units.length} cá nhân`, def: buildAppendixPdf(units, "don-vi") }] : []),
+            ];
         const built: Doc[] = [];
         for (const s of specs) {
           const blob = await createPdfBlob(s.def);
@@ -123,6 +155,7 @@ export function DirectorSigningDialog({ evaluations, open, onOpenChange }: {
       files: allDocs.map(({ name, blob }) => ({ name, blob })),
       refs: options.filter((o) => chosen.has(o.ref)).map((o) => o.ref),
       period: evaluations[0]!.period,
+      signerRole: unitOnly ? "cqdv" : "council",
     });
     onOpenChange(false);
     void navigate({ to: "/soan-trinh-ky-gd" });

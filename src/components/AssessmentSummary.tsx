@@ -6,7 +6,7 @@ import { EditIcon } from "@/components/icons";
 import { STAGES, handlerFor, type StageKey } from "@/lib/workflow";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Download, Save, Undo2, ArrowUpRight, Send, MoreVertical } from "lucide-react";
+import { Check, Download, Save, Undo2, ArrowUpRight, Send, MoreVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,8 +25,10 @@ export function AssessmentSummary({
   onCouncilSummary,
   onCqttReturned,
   onOfficeSent,
+  onStrategyFinished,
 }: {
   onOfficeSent?: ((count: number) => void) | undefined;
+  onStrategyFinished?: (() => void) | undefined;
   allowPdfExport?: boolean;
   onCqttReturned?: ((count: number) => void) | undefined;
   onCouncilSummary?: (() => void) | undefined;
@@ -35,7 +37,7 @@ export function AssessmentSummary({
   onExport: () => void;
   onDraftChange?: ((draft: Draft) => void) | undefined;
 }) {
-  const { previewRole, sendOfficeBatch, processCqttBatch, workflows, updateEvaluation } = useEvaluations();
+  const { previewRole, sendOfficeBatch, processCqttBatch, workflows, updateEvaluation, confirmSupport } = useEvaluations();
   // Bước được phép trả về từ CQTT (giao của các khối đang hiển thị); người xử lý chọn 1 bước.
   const cqttTargets = (() => {
     const lists = [...new Set(evaluations.map((e) => e.block))].map((b) => workflows[b].stages.find((s) => s.key === "cqtt")?.returnTo ?? []);
@@ -55,12 +57,17 @@ export function AssessmentSummary({
   const [editAllVersion, setEditAllVersion] = useState(0);
   const [batchFeedback, setBatchFeedback] = useState("");
   // Văn phòng (đại diện Tổ giúp việc) tổng hợp các phiếu ở bước Tổ giúp việc và gửi CQTT.
-  const pending = (batchCandidates ?? []).filter((e) => e.step === "support");
+  // Văn phòng (Tổ giúp việc) gửi riêng luồng Khối Cơ quan; phiếu Khối Đơn vị do luồng BCL xử lý.
+  const pending = (batchCandidates ?? []).filter((e) => e.step === "support" && e.block === "Khối Cơ quan");
   // Văn phòng đếm phiếu chờ thẩm định; CQTT đếm phiếu đang hiển thị trong bảng.
-  const countRows = previewRole === "support_office" && pending.length ? pending : evaluations;
+  const countRows = previewRole === "support_office" ? pending : evaluations;
   const agencyCount = countRows.filter((e) => e.block === "Khối Cơ quan").length;
   const unitCount = countRows.filter((e) => e.block === "Khối Đơn vị").length;
   const canBatchSend = previewRole === "support_office" && batchCandidates !== undefined;
+  // Luồng Văn phòng → CQTT chỉ áp dụng cho lô Khối Cơ quan.
+  const supportConfirmRows = evaluations.filter((e) => ["politics", "hr", "support_strategy"].includes(previewRole) && e.block === "Khối Cơ quan" && e.step === "support");
+  const pendingSupportConfirmRows = supportConfirmRows.filter((e) => !e.supportOpinions?.some((opinion) => opinion.role === previewRole && opinion.confirmed));
+  const canBatchConfirmSupport = pendingSupportConfirmRows.length > 0;
   const sendBatch = (batch: Evaluation[]) => {
     const ids = batch.map((e) => e.id);
     const issue = sendOfficeBatch(ids, batchDrafts);
@@ -148,6 +155,11 @@ export function AssessmentSummary({
     setBatchFeedback(issue ?? (request === "council" ? "Đã gửi hồ sơ sang CQTT." : request ? "Đã gửi điều chỉnh cho tất cả hồ sơ." : "Đã lưu tất cả hồ sơ."));
     if (!issue) { setBatchDrafts((current) => request === true ? Object.fromEntries(Object.entries(current).filter(([id]) => !selectedEligible.includes(id))) : {}); if (request === true) setSelectedIds([]); }
   };
+  const confirmAllSupport = () => {
+    let issue: string | null = null;
+    for (const e of pendingSupportConfirmRows) issue = issue ?? confirmSupport(e.id, "");
+    setBatchFeedback(issue ?? `Đã xác nhận ${pendingSupportConfirmRows.length} phiếu Khối Cơ quan.`);
+  };
   const periods = [...new Set(evaluations.map((e) => e.period))];
   const blocks = [...new Set(evaluations.map((e) => e.block))];
   const scored = evaluations.filter((e) => cqttTotal(e) !== null).length;
@@ -196,6 +208,8 @@ export function AssessmentSummary({
         <div className="flex flex-wrap items-center gap-2">
           {previewRole === "cqtt" && <><Button variant="outline" disabled={!returnRows.length} onClick={() => setEditAllVersion((version) => version + 1)}><EditIcon />Chỉnh sửa tất cả</Button><Button variant="outline" disabled={!cqttRows.length && !evaluations.some((e) => e.step === "cqtt_report" && batchDrafts[e.id]?.note !== undefined)} onClick={saveAll}><Save />Lưu tất cả</Button>{cqttReturnOn && cqttTargets.length > 1 && <select aria-label="Trả về bước" className="h-9 rounded-md border bg-card px-2 text-sm" value={chosenReturn} onChange={(e) => setCqttReturnStage(e.target.value as StageKey)}>{cqttTargets.map((k) => <option key={k} value={k}>Trả về: {STAGES[k].name}</option>)}</select>}{cqttReturnOn && <Button variant="return" disabled={!selectedEligible.length} onClick={() => sendSelected()}><Undo2 />Gửi điều chỉnh ({selectedEligible.length})</Button>}<Button disabled={!allScored} title={allScored ? "Gửi CQTT" : "Cần chấm đủ điểm hợp lệ cho tất cả hồ sơ"} onClick={() => handleCqttBatch("council")}><Send />Gửi CQTT</Button></>}
           {previewRole === "council" && onCouncilSummary && <Button onClick={onCouncilSummary} disabled={!evaluations.length}>Tổng hợp KI</Button>}
+          {["politics", "hr", "support_strategy"].includes(previewRole) && <Button onClick={confirmAllSupport} disabled={!canBatchConfirmSupport}><Check />Xác nhận tất cả</Button>}
+          {previewRole === "strategy" && onStrategyFinished && <Button onClick={onStrategyFinished} disabled={!evaluations.length}>Hoàn tất đánh giá</Button>}
           {canBatchSend && <><Button disabled={!pending.length} onClick={() => sendBatch(pending)}><Send />Gửi CQTT</Button></>}
           {allowPdfExport && <EvaluationExportMenu evaluations={evaluations.map(e => ({ ...e, ...batchDrafts[e.id] }))} mode="kpi" onCsv={onExport} />}
         </div>

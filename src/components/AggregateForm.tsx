@@ -2,10 +2,11 @@ import { ListPagination } from "@/components/ListPagination";
 import { evaluationCsvRows } from "@/lib/evaluation-csv";
 import { EvaluationExportMenu } from "@/components/EvaluationExportMenu";
 import { DirectorSigningDialog } from "@/components/DirectorSigningDialog";
-import { Check, CheckCircle2, Clock, Copy, Download, Save, Send, Undo2 } from "lucide-react";
+import { BclSigningDialog } from "@/components/BclSigningDialog";
+import { Bell, Check, CheckCircle2, Clock, Copy, Download, Save, Send, Undo2 } from "lucide-react";
 import { councilConfirmers } from "@/lib/workflow";
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { AssessmentSummary } from "@/components/AssessmentSummary";
 import { Button } from "@/components/ui/button";
 import { useEvaluations } from "@/components/evaluation-context";
@@ -72,21 +73,27 @@ export function AggregateForm({
   mode,
   onDraftChange,
   batchCandidates,
+  period,
   onCouncilSummary,
   onCqttReturned,
   onOfficeSent,
+  onStrategyFinished,
 }: {
   onOfficeSent?: ((count: number) => void) | undefined;
+  onStrategyFinished?: (() => void) | undefined;
   allowPdfExport?: boolean;
   onCqttReturned?: ((count: number) => void) | undefined;
   onCouncilSummary?: (() => void) | undefined;
   batchCandidates?: Evaluation[] | undefined;
+  period?: string;
   onDraftChange?: ((draft: Draft) => void) | undefined;
   evaluations: Evaluation[];
-  mode: "kpi" | "ki" | "appendix";
+  mode: "kpi" | "ki" | "dashboard" | "appendix";
 }) {
-  const { previewRole } = useEvaluations();
+  const { previewRole, notifyUnitBatch } = useEvaluations();
+  const navigate = useNavigate();
   const [signingOpen, setSigningOpen] = useState(false);
+  const [bclSigningOpen, setBclSigningOpen] = useState(false);
   const [pageSize, setPageSize] = useState(10);
   const scope = JSON.stringify([previewRole, mode, pageSize, evaluations.map(e => e.id)]);
   const [pagination, setPagination] = useState({ scope, page: 1 });
@@ -113,6 +120,7 @@ export function AggregateForm({
   function exportData() {
     exportCsv(title, evaluationCsvRows(summaryRecords, isKpi ? "kpi" : "ki"));
   }
+  if (mode === "dashboard") return <TaskDashboard evaluations={evaluations} period={period} />;
   if (isKpi)
     return (
       <AssessmentSummary
@@ -120,6 +128,7 @@ export function AggregateForm({
         onCouncilSummary={onCouncilSummary}
         onCqttReturned={onCqttReturned}
         onOfficeSent={onOfficeSent}
+        onStrategyFinished={onStrategyFinished}
         batchCandidates={batchCandidates}
         evaluations={evaluations}
         allowPdfExport={allowPdfExport}
@@ -135,11 +144,12 @@ export function AggregateForm({
           <h2 className="font-semibold">{title}</h2>
           {isKpi && <p className="mt-1 truncate text-xs text-muted-foreground">{"Điểm nhóm là phần điểm đã nhân tỷ trọng theo phiếu giao nhiệm vụ. CQTT chấm trên bảng tổng hợp."}</p>}
         </div>
-        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{mode === "ki" && previewRole === "council" && <Button disabled={!evaluations.length || evaluations.some(e => !["council", "council_adjust"].includes(e.step) || needsCouncilConfirm(e))} title={evaluations.some(needsCouncilConfirm) ? "Chờ bộ phận xác nhận Tổng hợp KI trước khi trình ký GĐ" : "Xem PDF phiếu đánh giá cá nhân, Tổng hợp KI và chọn phiếu GNV kỳ tới"} onClick={() => { setBatchMessage(""); setSigningOpen(true); }}><Send />Trình ký GĐ</Button>}{allowPdfExport && <EvaluationExportMenu evaluations={summaryRecords} mode="ki" onCsv={exportData} />}</div>
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{mode === "ki" && previewRole === "council" && <Button disabled={!evaluations.length || evaluations.some(e => !["council", "council_adjust"].includes(e.step) || needsCouncilConfirm(e))} title={evaluations.some(needsCouncilConfirm) ? "Chờ bộ phận xác nhận Tổng hợp KI trước khi trình ký GĐ" : "Xem PDF phiếu đánh giá cá nhân, Tổng hợp KI và chọn phiếu GNV kỳ tới"} onClick={() => { setBatchMessage(""); setSigningOpen(true); }}><Send />Trình ký GĐ</Button>}{mode === "ki" && previewRole === "strategy" && <><Button variant="outline" disabled={!evaluations.some((e) => e.block === "Khối Đơn vị" && e.officeSummarized)} onClick={() => { const issue = notifyUnitBatch(evaluations.filter((e) => e.block === "Khối Đơn vị" && e.officeSummarized).map((e) => e.id)); setBatchMessage(issue ?? "Đã gửi thông báo đến các đơn vị."); }}><Bell />Thông báo đơn vị</Button><Button disabled={!evaluations.length} onClick={() => { setBatchMessage(""); setBclSigningOpen(true); }}><Send />Trình ký công văn</Button></>}{allowPdfExport && <EvaluationExportMenu evaluations={summaryRecords} mode="ki" onCsv={exportData} />}</div>
       </div>
       {mode === "ki" && <CouncilConfirmBar key={previewRole} evaluations={evaluations} />}
       {batchMessage && <p role="status" className="text-sm">{batchMessage}</p>}
       {signingOpen && mode === "ki" && previewRole === "council" && <DirectorSigningDialog evaluations={evaluations} open={signingOpen} onOpenChange={setSigningOpen} />}
+      {bclSigningOpen && mode === "ki" && previewRole === "strategy" && <BclSigningDialog evaluations={evaluations} open={bclSigningOpen} onOpenChange={setBclSigningOpen} onSent={() => { setBclSigningOpen(false); void navigate({ to: "/soan-trinh-ky-bcl" }); }} />}
       {!isKpi && <KiDistribution counts={counts} denominator={denominator} total={evaluations.length} />}
       </div>
       {mode === "ki" && previewRole === "council" && (
@@ -395,6 +405,67 @@ function AggregateRow({
   );
 }
 
+/** Dashboard phân bổ xếp loại Ki theo mẫu tổng hợp: tỷ lệ và số người. */
+function TaskDashboard({ evaluations: _evaluations, period = "Quý III/2026" }: { evaluations: Evaluation[]; period?: string }) {
+  const q3Stats = [
+    { ki: "A+", percent: 29, people: 8, color: "#10b981", label: "Vượt xa yêu cầu" },
+    { ki: "A", percent: 50, people: 14, color: "#3b82f6", label: "Vượt yêu cầu" },
+    { ki: "B", percent: 18, people: 5, color: "#8b5cf6", label: "Đạt yêu cầu" },
+    { ki: "C", percent: 4, people: 1, color: "#f59e0b", label: "Gần đạt yêu cầu" },
+    { ki: "D", percent: 0, people: 0, color: "#f43f5e", label: "Không đạt yêu cầu" },
+  ];
+  const q2Stats = [
+    { ki: "A+", percent: 24, people: 7, color: "#10b981", label: "Vượt xa yêu cầu" },
+    { ki: "A", percent: 50, people: 14, color: "#3b82f6", label: "Vượt yêu cầu" },
+    { ki: "B", percent: 22, people: 6, color: "#8b5cf6", label: "Đạt yêu cầu" },
+    { ki: "C", percent: 4, people: 1, color: "#f59e0b", label: "Gần đạt yêu cầu" },
+    { ki: "D", percent: 0, people: 0, color: "#f43f5e", label: "Không đạt yêu cầu" },
+  ];
+  const emptyStats = q3Stats.map((item) => ({ ...item, percent: 0, people: 0 }));
+  const stats = period === "Quý III/2026" ? q3Stats : period === "Quý II/2026" ? q2Stats : emptyStats;
+  const totalPeople = stats.reduce((sum, item) => sum + item.people, 0);
+  let offset = 0;
+  const segments = totalPeople ? stats.map((item) => {
+    const start = offset;
+    offset += item.percent;
+    return `${item.color} ${start}% ${offset}%`;
+  }).join(", ") : "#e5e7eb 0 100%";
+  return (
+    <section aria-label="Dashboard tổng hợp xếp loại Ki" className="rounded-xl border bg-card p-4 shadow-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="text-sm font-semibold">Tổng hợp kết quả, xếp loại Ki</h3>
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />{period}
+        </span>
+        <span className="ml-auto text-xs text-muted-foreground">Tổng số người: {totalPeople}</span>
+      </div>
+      <div className="mt-4 grid gap-5 lg:grid-cols-[280px_1fr]">
+        <div className="rounded-lg border bg-card p-5">
+          <div className="flex items-center justify-between"><div><p className="text-xs text-muted-foreground">Tổng số người</p><p className="mt-1 text-sm font-semibold">Phân bổ xếp loại Ki</p></div><span className="text-2xl font-bold tabular-nums text-primary">{totalPeople}</span></div>
+          <div className="mt-6 flex justify-center"><div className="relative grid h-44 w-44 place-items-center rounded-full" style={{ background: `conic-gradient(${segments})` }} role="img" aria-label="Phân bổ xếp loại Ki: A+ 29%, A 50%, B 18%, C 4%, D 0%">
+            <div className="grid h-32 w-32 place-items-center rounded-full bg-card text-center"><div><strong className="block text-3xl font-bold tabular-nums text-primary">{totalPeople ? "100%" : "—"}</strong><span className="text-xs text-muted-foreground">{totalPeople ? "Đã xếp loại Ki" : "Chưa có dữ liệu"}</span></div></div>
+          </div></div>
+          <p className="mt-5 border-t pt-3 text-center text-xs text-muted-foreground">{totalPeople ? "Kết quả tổng hợp theo kỳ đánh giá" : "Chưa có dữ liệu cho kỳ đánh giá này"}</p>
+        </div>
+        <div className="rounded-lg border bg-card p-5">
+          <div className="border-b pb-3"><h4 className="text-sm font-semibold">Chi tiết xếp loại</h4><p className="mt-1 text-xs text-muted-foreground">Tỷ lệ và số người theo từng mức Ki</p></div>
+          <div className="divide-y">
+            {stats.map((item) => (
+              <div key={item.ki} className="grid grid-cols-[42px_minmax(130px,1fr)_minmax(120px,2fr)_58px_70px] items-center gap-3 py-3" role="group" aria-label={`Xếp loại ${item.ki}: ${item.percent}% và ${item.people} người`}>
+                <span className="grid h-8 w-8 place-items-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: item.color }}>{item.ki}</span>
+                <span className="text-sm"><strong>{item.label}</strong><span className="mt-0.5 block text-xs text-muted-foreground">Xếp loại {item.ki}</span></span>
+                <span className="h-2 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${item.percent}%`, backgroundColor: item.color }} /></span>
+                <strong className="text-right text-sm tabular-nums" style={{ color: item.color }}>{item.percent}%</strong>
+                <span className="text-right text-sm font-semibold tabular-nums">{item.people} người</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Phân bố xếp hạng Ki: vòng tròn tỷ lệ đạt yêu cầu, thẻ số lượng từng mức Ki và chỉ số tổng quan. */
 function KiDistribution({ counts, denominator, total }: { counts: { ki: string; n: number }[]; denominator: number; total: number }) {
   const n = (ki: string) => counts.find((c) => c.ki === ki)?.n ?? 0;
@@ -461,7 +532,7 @@ function CouncilConfirmBar({ evaluations }: { evaluations: Evaluation[] }) {
   const { previewRole, confirmCouncil } = useEvaluations();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const batch = evaluations.filter((e) => ["council", "council_adjust"].includes(e.step) && e.councilSummaryCreated && councilConfirmers(e.block).length);
+  const batch = evaluations.filter((e) => ["council", "council_adjust"].includes(e.step) && e.councilSummaryCreated && councilConfirmers(e.block).length && !(["office", "politics"].includes(previewRole) && e.block === "Khối Đơn vị"));
   if (!batch.length) return null;
   const confirmers = [...new Set(batch.flatMap((e) => councilConfirmers(e.block)))];
   const names = confirmers.map((r) => ROLES[r]).join(", ");

@@ -31,6 +31,7 @@ export type SourceTask = {
   employeeId: string;
   /** Đơn vị của nhiệm vụ: form Tạo đánh giá lấy mọi nhiệm vụ của đơn vị người được đánh giá. */
   unit: string;
+  block: Evaluation["block"];
   status: (typeof TASK_STATUSES)[number];
   criterion: Criterion;
 };
@@ -46,14 +47,19 @@ export function quarterTasks(tasks: SourceTask[], unit: string, quarter: string,
 // /missionAction/findMissionByCondition khi tích hợp.
 // Phiếu mẫu sao chép (vd. DG-2026-Q3-009) không được sinh nhiệm vụ trùng trong cùng đơn vị.
 const seenTasks = new Set<string>();
-export const SOURCE_TASKS: SourceTask[] = EVALUATIONS.flatMap((e) => e.criteria.map((criterion, index) => ({
+type UnstagedSourceTask = Omit<SourceTask, "status">;
+const seededTasks: UnstagedSourceTask[] = EVALUATIONS.flatMap((e) => e.criteria.map((criterion, index) => ({
   id: `${e.assignmentRef}-${index + 1}`,
   employeeId: e.employeeId!,
   unit: e.unit,
-  criterion,
+  block: e.block,
+  criterion: { ...criterion, assignedTarget: criterion.assignedTarget ?? criterion.target.t },
 }))).filter((task) => {
   const key = `${task.unit}|${task.criterion.group}|${task.criterion.goal}`;
   if (seenTasks.has(key)) return false;
   seenTasks.add(key);
   return true;
-}).map((task, i): SourceTask => ({ ...task, status: TASK_STATUSES[i % TASK_STATUSES.length]! }));
+});
+
+export const SOURCE_TASKS: SourceTask[] = seededTasks
+  .map((task, i): SourceTask => ({ ...task, status: TASK_STATUSES[i % TASK_STATUSES.length]! }));

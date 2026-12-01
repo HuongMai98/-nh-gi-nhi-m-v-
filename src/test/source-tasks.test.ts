@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { EVALUATIONS } from "@/lib/evaluation";
 import { quarterTasks, SOURCE_TASKS, TASK_STATUSES } from "@/lib/source-tasks";
 it("lấy mọi công việc của đơn vị người được đánh giá trong quý, mọi trạng thái", () => {
   const first = SOURCE_TASKS[0]!;
@@ -13,4 +14,12 @@ it("lấy mọi công việc của đơn vị người được đánh giá tron
   expect(quarterTasks(tasks, "missing", "III", "2026")).toEqual([]);
   // Dữ liệu mẫu phủ đủ các trạng thái nhiệm vụ của VOffice.
   expect(new Set(SOURCE_TASKS.map((t) => t.status))).toEqual(new Set(TASK_STATUSES));
+});
+
+it("có nhiều nhiệm vụ mẫu theo format phiếu đánh giá đơn vị", () => {
+  const unitTasks = SOURCE_TASKS.filter((task) => task.unit === "Tổng công ty Giải pháp doanh nghiệp Viettel");
+  expect(unitTasks.length).toBeGreaterThanOrEqual(14);
+  expect(unitTasks.filter((task) => task.criterion.assignedTarget).length).toBeGreaterThanOrEqual(9);
+  expect(unitTasks.some((task) => task.criterion.method && task.criterion.method.length > 20)).toBe(true);
+  expect(EVALUATIONS.find((evaluation) => evaluation.id === "DG-2026-Q3-011")?.criteria).toHaveLength(15);
 });

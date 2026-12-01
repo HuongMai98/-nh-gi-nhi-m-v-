@@ -13,11 +13,20 @@ import {
   UserSquare,
 } from "lucide-react";
 import { councilConfirmers, stageOf, stageRoles } from "@/lib/workflow";
-import { ROLES, canConfigureWorkflow, isSupportCommenter, roleOf, stageRole, statusLabelOf, STATUS, type PreviewRole } from "@/lib/evaluation";
+import { ROLES, canConfigureWorkflow, canonicalRole, isSupportCommenter, roleOf, stageRole, statusLabelOf, STATUS, visibleBlockForRole, type PreviewRole } from "@/lib/evaluation";
 import { DEFAULT_NOTIFICATIONS, slaFor, slaLabel } from "@/lib/workflow";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useEvaluations } from "@/components/evaluation-context";
+
+function notificationTime(value?: string) {
+  const match = value?.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (match) {
+    return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), Number(match[4] ?? 0), Number(match[5] ?? 0), Number(match[6] ?? 0)).getTime();
+  }
+  const parsed = value ? Date.parse(value) : NaN;
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
 
 const side = [
   Settings,
@@ -36,6 +45,16 @@ const tabs = [
   "KPI HIỆU SUẤT CÔNG VIỆC",
   "Quản lý nhóm nhiệm vụ",
 ];
+type RoleGroup = "cqdv" | "support" | "council" | "strategy" | "other";
+const roleGroupOf = (role: PreviewRole): RoleGroup =>
+  ["cq", "cqdv"].includes(role) ? "cqdv" : ["council", "cqtt", "office"].includes(role) ? "council" : role === "strategy" ? "strategy" : ["support_office", "politics", "hr", "support_strategy"].includes(role) ? "support" : "other";
+const roleOptionsOf = (group: RoleGroup): { role: PreviewRole; label: string }[] => {
+  if (group === "support") return [{ role: "support_office", label: "Văn phòng" }, { role: "politics", label: "Cơ quan Chính trị" }, { role: "hr", label: "Tổ chức Nhân lực" }, { role: "support_strategy", label: "Ban Chiến lược (Tổ giúp việc)" }];
+  if (group === "council") return [{ role: "cqtt", label: "Văn phòng" }, { role: "politics", label: "Cơ quan Chính trị (CQCT)" }];
+  if (group === "strategy") return [{ role: "strategy", label: "Khối Đơn vị (được cấu hình)" }];
+  if (group === "cqdv") return [{ role: "cq", label: "Cơ quan" }, { role: "cqdv", label: "Đơn vị" }];
+  return (Object.entries(ROLES) as [PreviewRole, string][]).filter(([role]) => !["performer", "ceo", "cqtt", "council", "cqdv"].includes(role)).map(([role, label]) => ({ role, label }));
+};
 
 export function AppShell({
   children,
@@ -52,19 +71,31 @@ export function AppShell({
 }) {
   const { evaluations, previewRole, setPreviewRole, workflows } = useEvaluations();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [roleGroup, setRoleGroup] = useState<RoleGroup>(() => roleGroupOf(previewRole));
+  const roleOptions = roleOptionsOf(roleGroup);
+  const selectedRoleOption = roleOptions.some((option) => option.role === previewRole) ? previewRole : roleOptions[0]?.role;
+  const isCqttViewer = ["cqtt", "council", "office", "politics"].includes(previewRole);
   // Thông báo theo cấu hình luồng duyệt của khối: đến bước / nhắc trước hạn / cảnh báo quá hạn, kênh hệ thống.
   const notifications = evaluations
-    .filter((item) => (roleOf(item) === previewRole || (item.step === "support" && isSupportCommenter(previewRole) && !item.supportOpinions?.some((o) => o.role === previewRole)) || (item.step !== "custom" && !["support", "council"].includes(stageOf(item.step)) && stageRoles(item.block, stageOf(item.step)).includes(previewRole)) || (item.step === "council" && !!item.councilSummaryCreated && !item.councilConfirmations?.some((c) => c.role === previewRole) && councilConfirmers(item.block).includes(previewRole))) && item.step !== "done")
+    .filter((item) => {
+      const unitResultForCouncil = isCqttViewer && item.block === "Khối Đơn vị" && !!item.unitResultSentAt;
+      const assignedToRole = roleOf(item) === canonicalRole(previewRole)
+        || (item.step === "support" && isSupportCommenter(previewRole) && !item.supportOpinions?.some((o) => o.role === previewRole))
+        || (item.step !== "custom" && !["support", "council"].includes(stageOf(item.step)) && stageRoles(item.block, stageOf(item.step)).includes(canonicalRole(previewRole)))
+        || (item.step === "council" && !!item.councilSummaryCreated && !item.councilConfirmations?.some((c) => c.role === previewRole) && councilConfirmers(item.block).includes(canonicalRole(previewRole)));
+      return item.step !== "done" && (!visibleBlockForRole(previewRole) || item.block === visibleBlockForRole(previewRole)) && (unitResultForCouncil || assignedToRole);
+    })
     .map((item) => {
       const n = { ...DEFAULT_NOTIFICATIONS, ...(workflows[item.block].notifications ?? {}) };
       const sla = slaFor(item);
       const overdue = !!sla?.overdue && n.overdueAlert;
       const dueSoon = !!sla && !sla.overdue && n.remindBeforeDays > 0 && sla.daysLeft <= n.remindBeforeDays;
-      const show = n.inApp && (n.onArrival || overdue || dueSoon);
-      return { item, show, tag: overdue ? slaLabel(sla!) : dueSoon ? `Sắp đến hạn · ${slaLabel(sla!)}` : "", overdue };
+      const unitResultNotice = isCqttViewer && item.block === "Khối Đơn vị" && !!item.unitResultSentAt;
+      const show = unitResultNotice || (n.inApp && (n.onArrival || overdue || dueSoon));
+      return { item, show, unitResultNotice, tag: unitResultNotice ? "Kết quả Khối Đơn vị" : overdue ? slaLabel(sla!) : dueSoon ? `Sắp đến hạn · ${slaLabel(sla!)}` : "", overdue };
     })
     .filter((x) => x.show)
-    .sort((a, b) => Number(b.overdue) - Number(a.overdue));
+    .sort((a, b) => Number(b.unitResultNotice) - Number(a.unitResultNotice) || notificationTime(b.item.unitResultSentAt ?? b.item.updated) - notificationTime(a.item.unitResultSentAt ?? a.item.updated) || Number(b.overdue) - Number(a.overdue));
   const unread = notifications.length;
   return (
     <div className="flex min-h-screen bg-background">
@@ -148,15 +179,15 @@ export function AppShell({
                         className="h-auto w-full justify-start whitespace-normal rounded-none border-b px-4 py-3 text-left"
                       >
                         <Link
-                          to="/danh-gia/$id"
-                          params={{ id: item.id }}
+                          to={item.unitResultSentAt ? "/" : "/danh-gia/$id"}
+                          {...(item.unitResultSentAt ? { search: { view: "ki", block: "Khối Đơn vị", council: "completed" } } : { params: { id: item.id } })}
                           onClick={() => {
                             setNotificationsOpen(false);
                           }}
                         >
                           <span className="block">
                             <span className="block font-semibold">
-                              {item.owner} · {statusLabelOf(item)}
+                              {item.owner} · {item.unitResultSentAt ? "Đã nhận kết quả Khối Đơn vị" : statusLabelOf(item)}
                               {tag && <span className={cn("ml-2 rounded px-1.5 py-0.5 text-[11px] font-medium", overdue ? "bg-primary/10 text-primary" : "bg-amber-100 text-amber-800")}>{tag}</span>}
                             </span>
                             <span className="mt-1 block text-xs text-muted-foreground">
@@ -173,21 +204,36 @@ export function AppShell({
                 </section>
               )}
             </div>
-            <select
-              aria-label="Vai trò xem mẫu"
-              value={previewRole}
-              onChange={(event) => {
-                setPreviewRole(event.target.value as PreviewRole);
-                setNotificationsOpen(false);
-              }}
-              className="h-9 w-36 rounded-md border border-input bg-card px-2 text-sm 2xl:w-auto"
-            >
-              {Object.entries(ROLES).filter(([key]) => key !== "ceo" && key !== "cqtt").map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2" aria-label="Chọn vai trò và phòng ban">
+              <select
+                aria-label="Chọn vai trò"
+                value={roleGroup}
+                onChange={(event) => {
+                  const nextGroup = event.target.value as RoleGroup;
+                  setRoleGroup(nextGroup);
+                  setPreviewRole(roleOptionsOf(nextGroup)[0]?.role ?? previewRole);
+                  setNotificationsOpen(false);
+                }}
+                className="h-9 w-32 rounded-md border border-input bg-card px-2 text-sm 2xl:w-36"
+              >
+                <option value="cqdv">CQ/CQĐV</option>
+                <option value="support">Tổ giúp việc</option>
+                <option value="council">CQTT</option>
+                <option value="strategy">Ban Chiến lược</option>
+                {roleGroup === "other" && <option value="other">Vai trò khác</option>}
+              </select>
+              <select
+                aria-label="Chọn phòng ban"
+                value={selectedRoleOption}
+                onChange={(event) => {
+                  setPreviewRole(event.target.value as PreviewRole);
+                  setNotificationsOpen(false);
+                }}
+                className="h-9 w-40 rounded-md border border-input bg-card px-2 text-sm 2xl:w-48"
+              >
+                {roleOptions.map(({ role, label }) => <option key={role} value={role}>{label}</option>)}
+              </select>
+            </div>
             <div className="flex items-center gap-2">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
                 ĐT

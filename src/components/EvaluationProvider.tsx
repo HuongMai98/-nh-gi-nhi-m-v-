@@ -21,6 +21,8 @@ import {
   type Draft,
   type Action,
   type Evaluation,
+  canonicalRole,
+  isPerformerRole,
 } from "@/lib/evaluation";
 import { EvaluationContext } from "@/components/evaluation-context";
 import {
@@ -64,7 +66,11 @@ function loadVersions(): WorkflowVersion[] {
   return defaults;
 }
 export function EvaluationProvider({ children }: { children: ReactNode }) {
-  const [evaluations, setEvaluations] = useState(EVALUATIONS);
+  const [evaluations, setEvaluations] = useState(() => EVALUATIONS.map((e) =>
+    e.block === "Khối Cơ quan" && e.step === "office"
+      ? { ...e, step: "support" as const, supportOpinions: e.supportOpinions ?? [] }
+      : e,
+  ));
   const latestEvaluations = useRef(evaluations); latestEvaluations.current = evaluations;
   const signingInFlight = useRef(false);
   const [directorSigningDraft, setDirectorSigningDraft] = useState<import("./evaluation-context").DirectorSigningDraft | null>(null);
@@ -100,23 +106,26 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
     const current = workflows[config.block];
     return saveWorkflowVersion({ ...current, ...config, id: current.id, name: current.name, effectiveFrom: current.effectiveFrom });
   }
-  const [previewRole, setPreviewRole] = useState<PreviewRole>("performer");
+  const [previewRole, setPreviewRole] = useState<PreviewRole>("cqdv");
+  const actorRole = canonicalRole(previewRole);
   function updateEvaluation(id: string, patch: Draft, action?: Action): string | null {
     const e = evaluations.find((item) => item.id === id);
     if (!e) return "Không tìm thấy hồ sơ.";
-    if (e.step === "self" && action === "submit" && !canSubmitEvaluation(e, CURRENT_USER))
+    const actingRole = previewRole === "strategy" && e.block === "Khối Đơn vị" && e.step === "office" ? "office" : actorRole;
+    const canActAsAgency = previewRole === "cq" && e.block === "Khối Cơ quan";
+    if (e.step === "self" && action === "submit" && !["cqdv"].includes(previewRole) && !canActAsAgency && !canSubmitEvaluation(e, CURRENT_USER))
       return "Chỉ người thực hiện hoặc người cùng đơn vị được gửi tổng hợp.";
     try {
       const now = new Date().toLocaleString("vi-VN");
       const returnAction = action === "return";
       const editable = Object.keys(patch).length > 0 && !returnAction;
-      const saved = editable ? saveDraft(e, previewRole, patch, now) : e;
+      const saved = editable ? saveDraft(e, actingRole, patch, now) : e;
       if (e.step === "self" && action === "submit") {
         const issue = validateSelfSubmission(saved);
         if (issue) return issue;
       }
       const next = action
-        ? transition(saved, previewRole, action, returnAction ? patch : patch.returnStage ? { returnStage: patch.returnStage } : {}, now)
+        ? transition(saved, actingRole, action, returnAction ? patch : patch.returnStage ? { returnStage: patch.returnStage } : {}, now)
         : saved;
       const attributed = { ...next, history: (next.history ?? []).map((entry, index) => e.step === "self" && index >= (e.history?.length ?? 0) ? { ...entry, actorName: CURRENT_USER.name, actorId: CURRENT_USER.employeeId } : entry) };
       setEvaluations((current) => current.map((item) => (item.id === id ? attributed : item)));
@@ -142,7 +151,8 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
   }
   function replaceSelfEvaluation(next: Evaluation): string | null {
     const existing = evaluations.find((e) => e.id === next.id);
-    if (!existing || existing.step !== "self" || previewRole !== "performer" || !canActOnSelf(existing, CURRENT_USER))
+    const canActAsAgency = previewRole === "cq" && existing?.block === "Khối Cơ quan";
+    if (!existing || existing.step !== "self" || !isPerformerRole(previewRole) || (previewRole !== "cqdv" && !canActAsAgency && !canActOnSelf(existing, CURRENT_USER)))
       return "Chỉ người thực hiện hoặc người cùng đơn vị được cập nhật phiếu đang tự đánh giá.";
     if (next.employeeId !== existing.employeeId || next.unit !== existing.unit || next.block !== existing.block)
       return "Không được thay đổi người thực hiện và đơn vị của phiếu.";
@@ -150,7 +160,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
     if (next.criteria.filter((c) => c.group !== "A").reduce((sum, c) => sum + c.weight, 0) > 0.8 + 1e-8)
       return "Tổng tỷ trọng nhóm B không được vượt 80%.";
     if (next.step === "office") { const issue = validateSelfSubmission(next); if (issue) return issue; }
-    const history = [...(existing.history ?? []), { at: next.updated, role: previewRole, action: next.step === "office" ? "submit" : "Cập nhật phiếu", note: "", actorName: CURRENT_USER.name, actorId: CURRENT_USER.employeeId, before: JSON.stringify(existing.criteria), after: JSON.stringify(next.criteria) }];
+    const history = [...(existing.history ?? []), { at: next.updated, role: actorRole, action: next.step === "office" ? "submit" : "Cập nhật phiếu", note: "", actorName: CURRENT_USER.name, actorId: CURRENT_USER.employeeId, before: JSON.stringify(existing.criteria), after: JSON.stringify(next.criteria) }];
     setEvaluations((current) => current.map((e) => e.id === existing.id ? { ...next, history } : e));
     return null;
   }
@@ -161,20 +171,43 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
         signingFiles,
         directorSigningDraft,
         setDirectorSigningDraft,
+        notifyUnitBatch: (ids) => {
+          if (previewRole !== "strategy") return "Chỉ Ban Chiến lược được thông báo cho CQĐV.";
+          if (!ids.length) return "Không có phiếu Khối Đơn vị đã thẩm định để thông báo.";
+          const at = new Date().toLocaleString("vi-VN");
+          setEvaluations((current) => current.map((e) => ids.includes(e.id) && e.block === "Khối Đơn vị" && e.officeSummarized ? { ...e, unitNotifiedAt: at } : e));
+          return null;
+        },
+        completeBclSigning: (ids) => {
+          if (previewRole !== "strategy") return "Chỉ Ban Chiến lược được hoàn tất trình ký công văn.";
+          if (!ids.length) return "Không có kết quả Khối Đơn vị để chuyển cho CQTT.";
+          const at = new Date().toLocaleString("vi-VN");
+          setEvaluations((current) => current.map((e) => ids.includes(e.id) && e.block === "Khối Đơn vị" && e.officeSummarized
+            ? { ...e, step: "council" as const, councilReviewed: true, councilSummaryCreated: true, councilConfirmed: { role: "council" as const, at }, unitResultSentAt: at }
+            : e));
+          return null;
+        },
         submitDirectorSigning: async (ids, options = {}) => {
-          if (previewRole !== "council") return "Chỉ CQTT được trình ký GĐ.";
+          if (previewRole !== "council" && previewRole !== "cqdv") return "Chỉ CQTT hoặc CQĐV được trình ký.";
           if (signingInFlight.current) return "Đang tạo hồ sơ trình ký, vui lòng chờ.";
           signingInFlight.current = true;
           try {
             if (!ids.length) throw new Error("Không có hồ sơ để trình ký.");
             const source = ids.map(id => {
               const e = evaluations.find(e => e.id === id);
-              if (!e || !["council", "council_adjust"].includes(e.step) || !e.councilReviewed || !e.councilSummaryCreated) throw new Error("Hãy hoàn tất đánh giá và tổng hợp KI trước khi trình ký.");
+              if (!e) throw new Error("Không tìm thấy phiếu đánh giá để trình ký.");
+              if (previewRole === "cqdv") {
+                if (e.block !== "Khối Đơn vị" || !e.officeSummarized || !e.unitNotifiedAt) throw new Error("Phiếu chưa được Ban Chiến lược thẩm định và thông báo cho CQĐV.");
+              } else if (!["council", "council_adjust"].includes(e.step) || !e.councilReviewed || !e.councilSummaryCreated) throw new Error("Hãy hoàn tất đánh giá và tổng hợp KI trước khi trình ký.");
               return e;
             });
             const at = new Date().toLocaleString("vi-VN");
             const requestId = crypto.randomUUID();
-            const updates = new Map(source.map(e => [e.id, { ...transition(e, "council", "submit", options.note ? { note: options.note } : {}, at), directorSigningId: requestId }]));
+            const updates = new Map(source.map(e => [e.id, previewRole === "cqdv"
+              ? { ...e, submittedForSignatureAt: at, directorSigningStatus: "pending" as const, directorSigningId: requestId }
+              : e.block === "Khối Đơn vị" && e.unitResultSentAt
+                ? { ...e, submittedForSignatureAt: at, directorSigningStatus: "pending" as const, directorSigningId: requestId }
+                : { ...transition(e, "council", "submit", options.note ? { note: options.note } : {}, at), directorSigningId: requestId }] as const));
             const files = options.files?.length ? options.files : await prepareSigningAttachments(source);
             if (source.some(e => JSON.stringify(latestEvaluations.current.find(x => x.id === e.id)) !== JSON.stringify(e))) throw new Error("Dữ liệu phiếu đã thay đổi, vui lòng trình ký lại.");
             setSigningFiles(current => ({ ...current, [requestId]: files }));
@@ -233,20 +266,20 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
         updateEvaluation,
         sendOfficeBatch,
         processCqttBatch: (ids, drafts, request) => {
-          try { setEvaluations(processCqttBatch(evaluations, previewRole, ids, drafts, request, new Date().toLocaleString("vi-VN"))); return null; }
+          try { setEvaluations(processCqttBatch(evaluations, actorRole, ids, drafts, request, new Date().toLocaleString("vi-VN"))); return null; }
           catch (error) { return error instanceof Error ? error.message : "Không thể xử lý danh sách."; }
         },
         commentSupport: (id, note) => {
           try {
             const at = new Date().toLocaleString("vi-VN");
-            setEvaluations(evaluations.map((e) => (e.id === id ? addComment(e, previewRole, note, at, CURRENT_USER.name) : e)));
+            setEvaluations(evaluations.map((e) => (e.id === id ? addComment(e, actorRole, note, at, CURRENT_USER.name) : e)));
             return null;
           } catch (error) { return error instanceof Error ? error.message : "Không thể gửi ý kiến."; }
         },
         confirmSupport: (id, note) => {
           try {
             const at = new Date().toLocaleString("vi-VN");
-            setEvaluations(evaluations.map((e) => (e.id === id ? supportConfirm(e, previewRole, note, at, CURRENT_USER.name) : e)));
+            setEvaluations((current) => current.map((e) => (e.id === id ? supportConfirm(e, actorRole, note, at, CURRENT_USER.name) : e)));
             return null;
           } catch (error) { return error instanceof Error ? error.message : "Không thể xác nhận."; }
         },
@@ -254,7 +287,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
           try {
             if (!ids.length) throw new Error("Không có phiếu nào để xác nhận.");
             const at = new Date().toLocaleString("vi-VN");
-            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? confirmCouncilSummary(e, previewRole, at, CURRENT_USER.name) : e)));
+            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? confirmCouncilSummary(e, actorRole, at, CURRENT_USER.name) : e)));
             return null;
           } catch (error) { return error instanceof Error ? error.message : "Không thể xác nhận."; }
         },
@@ -262,21 +295,21 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
           try {
             if (!ids.length) throw new Error("Không có phiếu nào để gửi điều chỉnh.");
             const at = new Date().toLocaleString("vi-VN");
-            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? requestCouncilAdjust(e, previewRole, note, at, CURRENT_USER.name) : e)));
+            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? requestCouncilAdjust(e, actorRole, note, at, CURRENT_USER.name) : e)));
             return null;
           } catch (error) { return error instanceof Error ? error.message : "Không thể gửi điều chỉnh."; }
         },
         sendToSupport: (ids) => {
           try {
             const at = new Date().toLocaleString("vi-VN");
-            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? transition(e, previewRole, "send", {}, at) : e)));
+            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? transition(e, actorRole, "send", {}, at) : e)));
             return null;
           } catch (error) { return error instanceof Error ? error.message : "Không thể gửi tổ giúp việc."; }
         },
         summarizeCqtt: (ids) => {
           try {
             const at = new Date().toLocaleString("vi-VN");
-            const next = evaluations.map((e) => (ids.includes(e.id) ? summarizeCqtt(e, previewRole, at) : e));
+            const next = evaluations.map((e) => (ids.includes(e.id) ? summarizeCqtt(e, actorRole, at) : e));
             setEvaluations(next);
             return null;
           } catch (error) { return error instanceof Error ? error.message : "Không thể tổng hợp."; }
@@ -284,7 +317,7 @@ export function EvaluationProvider({ children }: { children: ReactNode }) {
         summarizeOffice: (ids) => {
           try {
             const at = new Date().toLocaleString("vi-VN");
-            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? summarizeOffice(e, previewRole, at) : e)));
+            setEvaluations(evaluations.map((e) => (ids.includes(e.id) ? summarizeOffice(e, actorRole, at) : e)));
             return null;
           } catch (error) { return error instanceof Error ? error.message : "Không thể tổng hợp."; }
         },
